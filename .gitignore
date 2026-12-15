@@ -1,0 +1,5 @@
+__pycache__/
+.DS_Store
+neurolens_out/
+test_out/
+.ipynb_checkpoints/
