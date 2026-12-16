@@ -20,7 +20,8 @@ An explainable brain-tumour MRI classifier paired with a labelled, clickable 3D 
 | `blender/neurolens.blend` | Saved scene; the script is also stored inside it as a Text block |
 | `renders/` | `glioma.png`, `meningioma.png`, `pituitary.png`, `notumor.png`, `overview.png` (1024x1024, Eevee) |
 | `turntable.mp4` | 120-frame 360° turntable |
-| `web/index.html` + `web/brain.glb` + `web/medinfo.js` | Three.js viewer: multi-organ tumour and stone simulator with slicing, diameter measurement and hover study notes |
+| `web/index.html` | Friendly home page: one card per organ (hover, then click to explore) |
+| `web/explore.html` + `web/brain.glb` + `web/medinfo.js` | Organ explorer: condition, growth, size and diameter, view and slicing, study notes and a real case study (`explore.html#kidney` opens the kidney, and so on) |
 | `NeuroLens_Classifier.ipynb` | Colab notebook: download data, fine-tune ResNet18, metrics, Grad-CAM |
 
 ## 1. 3D brain (Blender 4.2+ / 5.x)
@@ -68,7 +69,7 @@ Notes:
 
 ```bash
 cd web
-python3 -m http.server 8000      # then open http://localhost:8000
+python3 -m http.server 8000      # then open http://localhost:8000 (home page) and pick an organ
 ```
 (Opening `index.html` directly from disk blocks the file load. The page then asks you to pick `brain.glb`.)
 
