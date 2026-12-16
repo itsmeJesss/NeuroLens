@@ -20,7 +20,7 @@ An explainable brain-tumour MRI classifier paired with a labelled, clickable 3D 
 | `blender/neurolens.blend` | Saved scene; the script is also stored inside it as a Text block |
 | `renders/` | `glioma.png`, `meningioma.png`, `pituitary.png`, `notumor.png`, `overview.png` (1024x1024, Eevee) |
 | `turntable.mp4` | 120-frame 360° turntable |
-| `web/index.html` + `web/brain.glb` | Three.js viewer |
+| `web/index.html` + `web/brain.glb` | Three.js viewer: multi-organ tumour and stone simulator with slicing and diameter measurement |
 | `NeuroLens_Classifier.ipynb` | Colab notebook: download data, fine-tune ResNet18, metrics, Grad-CAM |
 
 ## 1. 3D brain (Blender 4.2+ / 5.x)
@@ -72,26 +72,35 @@ python3 -m http.server 8000      # then open http://localhost:8000
 ```
 (Opening `index.html` directly from disk blocks the file load. The page then asks you to pick `brain.glb`.)
 
-* Drag to rotate, scroll to zoom, click a part (or its legend entry) to see its function and typical tumour types.
-* **Predicted class** dropdown highlights regions: glioma → frontal + temporal lobes; meningioma → all
-  cortical lobes; pituitary → pituitary region + brainstem; no tumour → nothing highlighted.
-* **Mock prediction** produces random probabilities. **Load JSON** accepts the notebook's
-  `sample_predictions.json`, which joins the two halves of the project.
-* **Sliced view** cuts the brain into vertical slabs 1.5–2.5 cm thick (slider), either **coronal** (front to back)
-  or **sagittal** (left to right). **Tray** lays every slice out face-on like a pathology tray. **In a row** keeps
-  them in anatomical order with adjustable spacing. Cut faces are drawn solid (stencil capping).
-  Click a slice number to view it face-on.
-* **Tumour growth** (slider or ▶ Play growth) grows a **simulated white tumour** for the chosen class.
-  Glioma starts in the left temporal lobe and stretches front to back. Meningioma presses in from the left parietal
-  surface. Pituitary grows upward from the skull base. The tumour appears as a white cross-section in every slice
-  it reaches, and the panel reports its widest size and which slices it spans.
-* Scale: the model is drawn at 1 unit = 12 cm, so it is about 17 cm front to back like an adult brain.
-  At 2 cm thickness that gives 9 coronal slices.
-* The tumour's size, shape and spread are illustrative. They are not measured from any scan. Measuring real
-  spread would need a 3D segmentation model (for example a U-Net trained on the BraTS dataset), not the
-  2D classifier in the notebook.
-* To connect a real model later, serve the `.pt` behind a small API (for example FastAPI) and call
-  `usePrediction({predicted_class, probabilities}, "Model output")` with its response.
+* **Organ:** Brain (the Blender model), Kidney, Liver, Lungs or Pancreas. The four non-brain organs are
+  built in the page itself, with real-world proportions in centimetres.
+* **Condition** for each organ:
+
+  | Organ | Conditions | Mass type |
+  |---|---|---|
+  | Brain | Glioma, Meningioma, Pituitary tumour, No tumour | single tumour (matches the classifier's classes) |
+  | Kidney | Kidney stones, Renal cell carcinoma | stones in the calyces/pelvis; tumour in the cortex |
+  | Liver | Hepatocellular carcinoma, Liver metastases, Gallstones | single tumour; several masses; stones in the gallbladder |
+  | Lungs | Lung nodule (adenocarcinoma), Central tumour (small cell), Lung metastases | single tumour; several nodules |
+  | Pancreas | Adenocarcinoma (head), Neuroendocrine tumour (tail) | single tumour |
+
+* **Growth stage** (slider or ▶ Play growth) grows the simulated mass from a few millimetres to full size.
+  Metastases appear one after another; stones form, multiply and enlarge.
+* **Diameter:** the panel shows the largest diameter live (mm under 1 cm), the three dimensions, an approximate
+  volume, and the number of masses or stones. A yellow **ruler** on the model marks the measured diameter
+  (toggle it off with the checkbox). For stones the panel adds a general size note (under 5 mm often pass).
+* **Sliced view:** slabs 1.5–2.5 cm thick, cut **coronal** (front to back), **sagittal** (left to right) or
+  **axial** (top to bottom). **Tray** lays every slice out face-on like a pathology tray; **In a row** keeps
+  anatomical order. Cut faces are solid and coloured per part, for example kidney cortex, medulla and pelvis,
+  and the mass shows as a white cross-section in every slice it reaches. The panel lists which slices contain it.
+* The stage background is dark so the white masses stand out.
+* Click any part, legend entry or the white mass to see what it is.
+* **Brain only:** **Mock prediction** produces random probabilities, and **Load JSON** accepts the notebook's
+  `sample_predictions.json`, which joins the two halves of the project. To connect a real model later, serve the
+  `.pt` behind a small API (for example FastAPI) and call `usePrediction({predicted_class, probabilities}, "Model output")`.
+* All organs, tumours and stones are stylised and simulated. Sizes and growth patterns are illustrative, not
+  measured from any scan. Measuring a real tumour's extent would need a 3D segmentation model (for example a
+  U-Net trained on the BraTS dataset for brain tumours), not the 2D classifier in the notebook.
 
 ## Class → region map (simplified teaching map)
 

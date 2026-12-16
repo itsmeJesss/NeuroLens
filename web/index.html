@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NeuroLens 3D Viewer</title>
-<meta name="claude:search" content="Interactive 3D brain viewer for the NeuroLens student project. Rotate a stylised, colour-coded brain, click a lobe to read its function, pick a predicted tumour class to light up typical regions, and cut the brain into 1.5 to 2.5 cm vertical slices to follow a growing white tumour mass through each slice. Educational anatomy explorer built with Three.js, not a diagnostic tool.">
+<meta name="claude:search" content="Interactive 3D organ and tumour growth simulator from the NeuroLens student project. Pick an organ (brain, kidney, liver, lungs, pancreas) and a condition such as a tumour, metastases, kidney stones or gallstones, watch the white mass grow, read its diameter, and cut the organ into 1.5 to 2.5 cm slices laid out like a pathology tray. Educational anatomy explorer built with Three.js, not a diagnostic tool.">
 <style>:root{color-scheme:light}</style>
 <style>
-  :root { --ink:#1f2328; --muted:#66707a; --line:#d9dde1; --bg:#eceeef; --panel:#fbfbfa; --red:#d8341f; }
+  :root { --ink:#1f2328; --muted:#66707a; --line:#d9dde1; --bg:#eceeef; --panel:#fbfbfa; --red:#d8341f; --stage:#2b3035; }
   * { box-sizing: border-box; min-width:0; }
   html, body { margin:0; height:100%; font:14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:var(--bg); }
-  .app { display:grid; grid-template-columns: 350px 1fr; height:100%; }
+  .app { display:grid; grid-template-columns: 360px 1fr; height:100%; }
   aside { background:var(--panel); border-right:1px solid var(--line); padding:20px 20px 16px; overflow:auto; display:flex; flex-direction:column; gap:16px; }
   h1 { font-size:20px; margin:0; letter-spacing:-.01em; }
   h1 span { color:var(--red); }
@@ -20,11 +20,14 @@
   select, button, .file { width:100%; font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); }
   button { cursor:pointer; background:var(--ink); color:#fff; border-color:var(--ink); }
   button.ghost, .seg button { background:#fff; color:var(--ink); border-color:var(--line); }
-  .seg { display:flex; gap:0; }
+  .seg { display:flex; }
   .seg button { border-radius:0; }
   .seg button:first-child { border-radius:8px 0 0 8px; }
   .seg button:last-child { border-radius:0 8px 8px 0; border-left:0; }
   .seg button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .organs { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:4px; }
+  .organs button { padding:7px 2px; font-size:12.5px; background:#fff; color:var(--ink); border-color:var(--line); }
+  .organs button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
   .row { display:flex; gap:8px; }
   .bars { display:flex; flex-direction:column; gap:5px; margin-top:8px; }
   .bar { display:grid; grid-template-columns: 82px 1fr 44px; align-items:center; gap:8px; font-size:12.5px; }
@@ -33,7 +36,7 @@
   .bar.top .fill { background:var(--red); }
   .bar .v { text-align:right; font-variant-numeric:tabular-nums; color:var(--muted); }
   .src { font-size:12px; color:var(--muted); margin-top:6px; }
-  .card { border:1px solid var(--line); border-radius:10px; padding:12px 14px; background:#fff; min-height:112px; }
+  .card { border:1px solid var(--line); border-radius:10px; padding:12px 14px; background:#fff; min-height:100px; }
   .card h2 { font-size:16px; margin:0 0 4px; }
   .card p { margin:0 0 8px; }
   .chips { display:flex; flex-wrap:wrap; gap:5px; }
@@ -45,19 +48,25 @@
   .ctl { display:grid; grid-template-columns: 1fr auto; align-items:center; gap:2px 10px; margin-top:10px; font-size:13px; }
   .ctl output { font-variant-numeric:tabular-nums; color:var(--muted); font-size:12.5px; }
   .ctl input[type=range] { grid-column:1 / -1; width:100%; accent-color:var(--red); }
-  #slicebox[hidden] { display:none; }
+  .check { display:flex; align-items:center; gap:8px; margin-top:8px; font-size:13px; }
+  .check input { width:16px; height:16px; accent-color:var(--red); }
+  #slicebox[hidden], #brainOnly[hidden] { display:none; }
   .strip { display:flex; flex-wrap:wrap; gap:4px; margin-top:10px; }
   .strip button { width:auto; min-width:34px; padding:5px 7px; font-size:12px; background:#fff; color:var(--ink); border:1px solid var(--line); border-radius:6px; }
-  .strip button.t { background:#fff; border:2px solid var(--ink); font-weight:700; }
+  .strip button.t { border:2px solid var(--ink); font-weight:700; }
   .strip button.t::after { content:" ●"; color:#9aa3ab; }
   .strip button.sel { background:var(--ink); color:#fff; border-color:var(--ink); }
-  .readout { margin-top:8px; font-size:13px; background:#f3f4f5; border-radius:8px; padding:8px 10px; }
-  main { position:relative; }
+  .measure { border:1px solid var(--line); border-radius:10px; background:#fff; padding:10px 14px; }
+  .measure .big { font-size:30px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; line-height:1.1; }
+  .measure .big small { font-size:13px; font-weight:500; color:var(--muted); letter-spacing:0; margin-left:6px; }
+  .measure .rest { font-size:13px; margin-top:4px; }
+  main { position:relative; background:var(--stage); }
   canvas { display:block; }
-  #tip { position:absolute; pointer-events:none; background:rgba(31,35,40,.88); color:#fff; padding:3px 8px; border-radius:6px; font-size:12px; display:none; }
-  #load { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px; color:var(--muted); }
+  #tip { position:absolute; pointer-events:none; background:rgba(255,255,255,.92); color:var(--ink); padding:3px 8px; border-radius:6px; font-size:12px; display:none; }
+  #load { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px; color:#c9ced3; text-align:center; padding:20px; }
   #load.hidden { display:none; }
-  #scale { position:absolute; left:12px; bottom:10px; font-size:12px; color:var(--muted); background:rgba(255,255,255,.75); padding:3px 8px; border-radius:6px; }
+  #scale { position:absolute; left:12px; bottom:10px; font-size:12px; color:#e6e9ec; background:rgba(0,0,0,.35); padding:3px 8px; border-radius:6px; }
+  #scale:empty { display:none; }
   .foot { margin-top:auto; font-size:11.5px; color:var(--muted); }
   @media (max-width: 760px) { .app { grid-template-columns:1fr; grid-template-rows:auto 60vh; } aside { order:2; border-right:0; border-top:1px solid var(--line);} main{order:1; height:60vh;} }
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -73,35 +82,43 @@
   <aside>
     <div>
       <h1>Neuro<span>Lens</span> 3D</h1>
-      <p class="sub">Drag to rotate, scroll to zoom, click a region to learn what it does.</p>
+      <p class="sub">Pick an organ and a condition, grow the mass, measure it and slice it. Drag to rotate, scroll to zoom.</p>
     </div>
-    <div class="warn"><b>Educational demo, not a diagnostic tool.</b> Highlighted regions show where a tumour type <i>typically</i> arises. The white tumour is simulated, not measured from any scan.</div>
+    <div class="warn"><b>Educational demo, not a diagnostic tool.</b> Organs are stylised and every tumour or stone is simulated. Sizes and growth patterns are illustrative, not measured from any scan.</div>
 
     <div>
-      <label class="h" for="cls">Predicted class</label>
-      <select id="cls">
-        <option value="overview">Overview (all regions)</option>
-        <option value="glioma">Glioma</option>
-        <option value="meningioma">Meningioma</option>
-        <option value="pituitary">Pituitary tumour</option>
-        <option value="notumor">No tumour</option>
-      </select>
-      <div class="row" style="margin-top:8px">
-        <button id="mock">Mock prediction</button>
-        <label class="file ghost" style="text-align:center;cursor:pointer">Load JSON<input id="json" type="file" accept=".json" hidden></label>
+      <label class="h">Organ</label>
+      <div class="organs" id="organs"></div>
+      <label class="h" for="cond" style="margin-top:12px">Condition</label>
+      <select id="cond"></select>
+      <div id="brainOnly">
+        <div class="row" style="margin-top:8px">
+          <button id="mock">Mock prediction</button>
+          <label class="file ghost" style="text-align:center;cursor:pointer">Load JSON<input id="json" type="file" accept=".json" hidden></label>
+        </div>
+        <div class="bars" id="bars"></div>
+        <div class="src" id="src">Brain conditions match the classifier's four classes.</div>
       </div>
-      <div class="bars" id="bars"></div>
-      <div class="src" id="src">Choose a class, or press Mock prediction.</div>
+    </div>
+
+    <div>
+      <label class="h">Growth and size</label>
+      <div class="ctl" style="margin-top:0">
+        <span>Growth stage</span><output id="growO">60%</output>
+        <input id="grow" type="range" min="0" max="100" value="60" aria-label="Growth stage">
+      </div>
+      <button class="ghost" id="play" style="margin-top:6px">▶ Play growth</button>
+      <div class="measure" style="margin-top:10px">
+        <div class="hint" style="font-size:12px" id="diaL">Diameter (largest)</div>
+        <div class="big" id="dia">—</div>
+        <div class="rest" id="readout">Choose a condition to show a simulated mass.</div>
+      </div>
+      <label class="check"><input type="checkbox" id="ruler" checked> Show diameter ruler on the model</label>
     </div>
 
     <div>
       <label class="h">View</label>
-      <div class="seg"><button id="mWhole" class="on">Whole brain</button><button id="mSlice">Sliced</button></div>
-      <div class="ctl">
-        <span>Tumour growth</span><output id="growO">60%</output>
-        <input id="grow" type="range" min="0" max="100" value="60" aria-label="Tumour growth">
-      </div>
-      <button class="ghost" id="play" style="margin-top:6px">▶ Play growth</button>
+      <div class="seg"><button id="mWhole" class="on">Whole organ</button><button id="mSlice">Sliced</button></div>
       <div id="slicebox" hidden>
         <div class="ctl"><span>Layout</span><span></span></div>
         <div class="seg"><button id="lTray" class="on">Tray (all faces)</button><button id="lRow">In a row</button></div>
@@ -110,6 +127,7 @@
           <select id="axis" style="grid-column:1/-1">
             <option value="coronal">Coronal: front to back</option>
             <option value="sagittal">Sagittal: left to right</option>
+            <option value="axial">Axial: top to bottom</option>
           </select>
         </div>
         <div class="ctl">
@@ -121,24 +139,23 @@
           <input id="gap" type="range" min="0" max="6" step="0.1" value="3.0" aria-label="Gap between slices">
         </div>
         <div class="strip" id="strip"></div>
-        <div class="hint" style="font-size:12px;margin-top:4px">Slice 1 is the front (coronal) or the patient's left (sagittal). Bold slices contain tumour. If a bold slice's face looks clean, the tumour sits in its back half: rotate to see the other face. Click a number to view that slice face-on.</div>
+        <div class="hint" style="font-size:12px;margin-top:4px">Slice 1 is the front, the patient's left, or the top. Bold slices contain a mass. If a bold slice's face looks clean, the mass sits in its back half: rotate to see the other face. Click a number to view that slice face-on.</div>
       </div>
-      <div class="readout" id="readout">Choose glioma, meningioma or pituitary to show a simulated tumour.</div>
     </div>
 
     <div>
-      <label class="h">Selected region</label>
-      <div class="card" id="info"><p class="hint">Click any part of the brain.</p></div>
+      <label class="h">Selected part</label>
+      <div class="card" id="info"><p class="hint">Click any part of the organ, or the white mass.</p></div>
     </div>
 
     <div>
-      <label class="h">Regions</label>
+      <label class="h">Parts</label>
       <div class="legend" id="legend"></div>
     </div>
-    <div class="foot">Model: brain.glb (stylised, ~49k triangles), drawn at 1 unit = 12 cm, so it is about 17 cm front to back like an adult brain. The patient's left side faces the camera at start.</div>
+    <div class="foot" id="foot"></div>
   </aside>
   <main id="stage">
-    <div id="load">Loading brain.glb…</div>
+    <div id="load">Loading…</div>
     <div id="tip"></div>
     <div id="scale"></div>
   </main>
@@ -148,69 +165,49 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const CLASSES = ["glioma", "meningioma", "notumor", "pituitary"];   // same order as the notebook
-const LOBES = ["Frontal_L","Frontal_R","Parietal_L","Parietal_R","Temporal_L","Temporal_R","Occipital_L","Occipital_R"];
-const CLASS_TO_PARTS = {
-  glioma: ["Frontal_L","Frontal_R","Temporal_L","Temporal_R"],
-  meningioma: LOBES,
-  pituitary: ["PituitaryRegion","Brainstem"],
-  notumor: [],
-};
-const CM = 12;   // centimetres per model unit: the model is ~1.39 units long, so ~17 cm front to back like an adult brain
-// Simulated growth per class: radius in cm at 0% and 100%, and how the mass stretches (x, y, z)
-const TUMOR = {
-  glioma:     { r0: 0.4, r1: 2.4, stretch: [1.0, 0.85, 1.7],
-                note: "Gliomas grow into brain tissue and often spread along white-matter tracts, so this one stretches front to back as it grows." },
-  meningioma: { r0: 0.4, r1: 2.2, stretch: [0.75, 1.0, 1.1],
-                note: "Meningiomas grow from the brain's covering (the meninges) and press inward from the surface." },
-  pituitary:  { r0: 0.3, r1: 1.5, stretch: [0.9, 1.5, 0.9],
-                note: "Pituitary tumours start at the skull base and can grow upward toward the optic nerves." },
-};
-const GLOW = new THREE.Color(0xd8341f), GREY = new THREE.Color(0xa3a3a3);
-const CAP_TISSUE = 0xc9a79d;   // colour of the cut brain surface
-const MUTED_OPACITY = 0.65;   // ~35% transparent
-
-const S = { cls: 'overview', sliced: false, layout: 'tray', axis: 'coronal', thick: 2.0, gap: 3.0, growth: 0.6, focus: -1 };
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const $ = id => document.getElementById(id);
+const clamp01 = x => Math.max(0, Math.min(1, x));
+const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
-const stage = $('stage');
-const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.localClippingEnabled = true;
-stage.prepend(renderer.domElement);
-
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xe6e7e8);
-const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 60);
-camera.position.set(2.3, 0.18, 0);                 // patient's left side (+X), like the renders
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true; controls.minDistance = 0.8; controls.maxDistance = 12;
-
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 1.6));
-const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(2.5, 2, 2.5); scene.add(key);
-const rim = new THREE.DirectionalLight(0xffffff, 0.9); rim.position.set(-2.5, 1.5, -2); scene.add(rim);
-
-const parts = new Map();   // name -> { mesh, base: Color }
-let brainRoot = null, brainBox = null, current = 'overview', selected = null;
-const seeds = {};
-
-function resize() {
-  const w = stage.clientWidth, h = stage.clientHeight;
-  renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+// ---------------------------------------------------------------------------------------
+// Geometry helpers (organs are modelled in centimetres; +X = patient's left, +Y up, +Z front)
+// ---------------------------------------------------------------------------------------
+function organic(r, o = {}) {
+  let g = new THREE.IcosahedronGeometry(1, o.detail ?? 18);
+  g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g);
+  const p = g.attributes.position, v = V();
+  const c = o.at || [0, 0, 0], bump = o.bump ?? 0.025, ph = o.phase ?? 0;
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    let x = v.x * r[0], y = v.y * r[1], z = v.z * r[2];
+    if (o.deform) [x, y, z] = o.deform(x, y, z);
+    const k = 1 + bump * (Math.sin(v.x * 7 + ph) * Math.sin(v.y * 6 + 1.3) + 0.6 * Math.sin(v.z * 9 + v.x * 4 + ph * 2));
+    p.setXYZ(i, x * k + c[0], y * k + c[1], z * k + c[2]);
+  }
+  g.computeVertexNormals();
+  return g;
 }
-addEventListener('resize', resize); resize();
-
-// ---------- simulated tumour: a lumpy white blob ----------
-function makeBlob() {
+function tube(a, b, r) {
+  const A = V(...a), B = V(...b), len = A.distanceTo(B);
+  const g = new THREE.CylinderGeometry(r, r, len, 20, 6);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), B.clone().sub(A).normalize()));
+  g.translate(...A.clone().add(B).multiplyScalar(0.5).toArray());
+  return g;
+}
+function merged(...gs) {
+  const clean = gs.map(g => { g = g.index ? g : mergeVertices(g); for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k); return g; });
+  const m = mergeGeometries(clean); m.computeVertexNormals(); return m;
+}
+function makeBlob(seed = 1) {
+  const R = rng(seed);
   let g = new THREE.IcosahedronGeometry(1, 12);
-  g.deleteAttribute('normal'); g.deleteAttribute('uv');
-  g = mergeVertices(g);
-  const p = g.attributes.position, v = new THREE.Vector3();
-  const waves = [[0.8,0.3,0.5,3.1,0.9,0.10],[-0.2,0.9,0.4,4.7,2.1,0.08],[0.5,-0.6,0.7,6.3,4.0,0.06],
-                 [0.3,0.2,-0.9,9.0,1.3,0.04],[-0.7,-0.4,0.6,12.5,5.2,0.03]];
+  g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g);
+  const p = g.attributes.position, v = V();
+  const waves = [0.10, 0.08, 0.06, 0.04, 0.03].map((a, i) => [R() * 2 - 1, R() * 2 - 1, R() * 2 - 1, 3 + i * 2.4, R() * 6, a]);
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
     let d = 1;
@@ -220,91 +217,416 @@ function makeBlob() {
   g.computeVertexNormals(); g.computeBoundingBox();
   return g;
 }
-const tumorGeo = makeBlob();
-const tumorFrontMat = (planes) => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45, emissive: 0x6a6a6a, clippingPlanes: planes || null });
-const tumor = new THREE.Mesh(tumorGeo, tumorFrontMat());
-tumor.name = 'Tumour'; tumor.visible = false; scene.add(tumor);
-const tumorBox = new THREE.Box3();
+function makeStone(seed = 1) {
+  const R = rng(seed * 97);
+  let g = new THREE.IcosahedronGeometry(1, 1);
+  g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g);
+  const p = g.attributes.position, v = V();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).multiplyScalar(0.72 + R() * 0.45); p.setXYZ(i, v.x, v.y, v.z); }
+  g.computeVertexNormals(); g.computeBoundingBox();
+  return g;
+}
+const BLOBS = [1, 2, 3, 4, 5, 6].map(makeBlob), STONES = [1, 2, 3, 4, 5, 6].map(makeStone);
 
-function updateTumor() {
-  const t = TUMOR[current];
-  if (!t || !brainRoot) { tumor.visible = false; tumorBox.makeEmpty(); return; }
-  const r = (t.r0 + (t.r1 - t.r0) * S.growth) / CM;
-  tumor.scale.set(r * t.stretch[0], r * t.stretch[1], r * t.stretch[2]);
-  tumor.position.copy(seeds[current]);
-  if (current === 'pituitary') tumor.position.y += r * t.stretch[1] * 0.6;   // grows upward
-  tumor.updateMatrixWorld(true);
-  tumorBox.copy(tumorGeo.boundingBox).applyMatrix4(tumor.matrixWorld);
-  tumor.visible = !S.sliced;
+// ---------------------------------------------------------------------------------------
+// Organ library. Each part: geometry (cm), colour, cut-face colour, label, function, conditions.
+// Each condition: parts to highlight, and a growth model (tumour, several masses, or stones).
+// ---------------------------------------------------------------------------------------
+const BRAIN_LOBES = ["Frontal_L","Frontal_R","Parietal_L","Parietal_R","Temporal_L","Temporal_R","Occipital_L","Occipital_R"];
+const ORGANS = {
+  brain: {
+    label: 'Brain', axis: 'coronal', view: [1, 0.08, 0], glb: true, cm: 12,
+    note: 'Brain: stylised 11-part model from the Blender script.',
+    conditions: {
+      overview:   { label: 'Overview (no condition)' },
+      glioma:     { label: 'Glioma', parts: ["Frontal_L","Frontal_R","Temporal_L","Temporal_R"],
+                    growth: { kind: 'tumour', seed: 'glioma', r0: 0.4, r1: 2.4, stretch: [1, 0.85, 1.7] },
+                    note: "Gliomas grow into brain tissue and often spread along white-matter tracts, so this one stretches front to back as it grows." },
+      meningioma: { label: 'Meningioma', parts: BRAIN_LOBES,
+                    growth: { kind: 'tumour', seed: 'meningioma', r0: 0.4, r1: 2.2, stretch: [0.75, 1, 1.1] },
+                    note: "Meningiomas grow from the brain's covering (the meninges) and press inward from the surface." },
+      pituitary:  { label: 'Pituitary tumour', parts: ["PituitaryRegion","Brainstem"],
+                    growth: { kind: 'tumour', seed: 'pituitary', r0: 0.3, r1: 1.5, stretch: [0.9, 1.5, 0.9], drift: [0, 1.4, 0] },
+                    note: "Pituitary tumours start at the skull base and can grow upward toward the optic nerves." },
+      notumor:    { label: 'No tumour', parts: [] },
+    },
+  },
+  kidney: {
+    label: 'Kidney', axis: 'axial', view: [0.35, 0.2, 1],
+    note: 'Left kidney, about 11 cm long. The ureter is shown shortened.',
+    build() {
+      const bean = (x, y, z) => { x += -0.06 * y * y; x += 1.7 * Math.exp(-(y * y) / 5) * smooth(0, 3, -x); return [x, y, z]; };
+      return {
+        Cortex: { geo: organic([3.0, 5.5, 1.8], { deform: bean }), color: 0xa4554a, cap: 0xc9786a, layer: 0,
+          label: 'Renal cortex', fn: 'Outer layer where about a million tiny filters (nephrons) clean the blood.', cond: ['renal cell carcinoma', 'cysts'] },
+        Medulla: { geo: merged(...[-3.4, -1.7, 0, 1.7, 3.4].map(y => organic([0.75, 0.7, 0.8], { at: [0.5 - 0.06 * y * y, y, 0], bump: 0.01, detail: 8 }))),
+          color: 0x7e2f2c, cap: 0x5a1f1d, layer: 1,
+          label: 'Renal medulla (pyramids)', fn: 'Cone-shaped pyramids that concentrate the filtered fluid into urine.', cond: ['kidney stones (often start near the tips)'] },
+        RenalPelvis: { geo: organic([1.2, 2.0, 0.7], { at: [-1.5, 0, 0], bump: 0.01, detail: 10 }), color: 0xe6cf9e, cap: 0xe9d6aa, layer: 2,
+          label: 'Renal pelvis', fn: 'Funnel that collects urine from the kidney before it drains into the ureter.', cond: ['kidney stones', 'urothelial carcinoma'] },
+        Ureter: { geo: tube([-2.4, -1.0, 0], [-2.9, -6.5, 0], 0.32), color: 0xd9c08c, cap: 0xe0cc9e, layer: 3,
+          label: 'Ureter', fn: 'Muscular tube (about 25–30 cm in life) that carries urine down to the bladder.', cond: ['stones lodged in the ureter'] },
+      };
+    },
+    conditions: {
+      overview: { label: 'Overview (no condition)' },
+      stones:   { label: 'Kidney stones', parts: ['RenalPelvis'],
+                  growth: { kind: 'stones', seeds: [[-1.4, 0.2, 0], [-0.7, 2.1, 0.1], [-0.6, -2.3, 0], [0.1, 3.3, 0], [-2.5, -1.8, 0]], r0: 0.1, r1: [1.1, 0.5, 0.4, 0.3, 0.22] },
+                  note: 'Hard mineral deposits (most often calcium oxalate) that form in the kidney and collect in the calyces and pelvis. Stones under about 5 mm often pass on their own; bigger ones can block the ureter.' },
+      rcc:      { label: 'Renal cell carcinoma', parts: ['Cortex'],
+                  growth: { kind: 'tumour', seed: [1.3, 3.4, 0.3], r0: 0.4, r1: 3.0, stretch: [1, 1, 0.85], drift: [0.9, 0.7, 0], blob: 2 },
+                  note: 'The most common kidney cancer in adults. It usually starts in the cortex and often bulges outward from the kidney surface as it grows.' },
+    },
+  },
+  liver: {
+    label: 'Liver', axis: 'axial', view: [0.2, 0.25, 1],
+    note: 'Liver about 21 cm across, with the gallbladder underneath.',
+    build() {
+      return {
+        RightLobe: { geo: organic([7.2, 7.5, 6.0], { at: [-3.2, 0, 0], deform: (x, y, z) => [x, y < 0 ? y * 0.62 : y, z] }), color: 0x8e3b33, cap: 0xb4584c, layer: 0,
+          label: 'Right lobe', fn: 'The largest part of the liver: processes nutrients, stores energy, makes bile and clears toxins.', cond: ['hepatocellular carcinoma', 'metastases'] },
+        LeftLobe: { geo: organic([6.0, 3.4, 4.0], { at: [4.6, 1.6, 0.6], deform: (x, y, z) => [x, y * (1 - 0.45 * smooth(-2, 6, x)), z * (1 - 0.3 * smooth(-2, 6, x))], phase: 1.7 }),
+          color: 0x9a453b, cap: 0xa04a40, layer: 1,
+          label: 'Left lobe', fn: 'Smaller lobe with the same jobs as the right lobe; it lies across the front of the stomach.', cond: ['hepatocellular carcinoma', 'metastases'] },
+        Gallbladder: { geo: organic([1.4, 3.2, 1.4], { at: [-1.6, -6.0, 3.6], bump: 0.01, detail: 12,
+            deform: (x, y, z) => { const s = 1 + 0.35 * smooth(0, -3, y); return [x * s, y, z * s]; } }),
+          color: 0x5f8a4a, cap: 0x7aa060, layer: 2,
+          label: 'Gallbladder', fn: 'Stores and concentrates bile made by the liver, then releases it after meals.', cond: ['gallstones', 'gallbladder cancer'] },
+      };
+    },
+    conditions: {
+      overview: { label: 'Overview (no condition)' },
+      hcc:      { label: 'Hepatocellular carcinoma', parts: ['RightLobe'],
+                  growth: { kind: 'tumour', seed: [-5.0, 1.0, 1.0], r0: 0.4, r1: 3.6, stretch: [1, 0.9, 1], blob: 3 },
+                  note: 'The most common primary liver cancer, usually arising in a liver already damaged by cirrhosis or long-term hepatitis.' },
+      mets:     { label: 'Liver metastases', parts: ['RightLobe', 'LeftLobe'],
+                  growth: { kind: 'multi', seeds: [[-4, 3, 2], [3, 2, 1], [-6.5, -1, -2], [-1, 0.5, -3], [6, 2.2, 0.6]], r0: 0.2, r1: 1.3 },
+                  note: 'Cancer that has spread to the liver from another organ (often the bowel). It usually shows up as several separate masses.' },
+      gallstones: { label: 'Gallstones', parts: ['Gallbladder'],
+                  growth: { kind: 'stones', seeds: [[-1.6, -7.6, 3.6], [-1.3, -6.3, 3.5], [-2.0, -6.9, 4.0], [-1.5, -5.1, 3.4]], r0: 0.1, r1: [0.95, 0.6, 0.5, 0.4] },
+                  note: 'Hardened deposits of bile, mostly cholesterol, that form in the gallbladder. Many cause no symptoms at all.' },
+    },
+  },
+  lungs: {
+    label: 'Lungs', axis: 'axial', view: [0.25, 0.15, 1],
+    note: 'Both lungs, about 24 cm tall, with the windpipe and main bronchi.',
+    build() {
+      const lung = side => (x, y, z) => {
+        const t = y / 12;
+        const taper = 0.42 + 0.58 * (1 - smooth(0.15, 1, t));
+        x *= taper; z *= taper;
+        if (y < 0) y += 3.2 * Math.exp(-(x * x) / 14 - (z * z) / 40) * smooth(0, -1, t);
+        const medial = side * x < 0;
+        if (medial) x *= 0.62;
+        if (side > 0 && medial && z > 0 && y > -10 && y < 2) x *= 0.62;   // cardiac notch, left lung
+        return [x, y, z];
+      };
+      return {
+        RightLung: { geo: organic([5.6, 12, 8], { at: [-7.2, 0, 0], deform: lung(-1) }), color: 0xd99a95, cap: 0xb86a66, layer: 0,
+          label: 'Right lung', fn: 'Three lobes; air sacs here swap oxygen into the blood and carbon dioxide out.', cond: ['lung adenocarcinoma', 'squamous cell carcinoma', 'metastases'] },
+        LeftLung: { geo: organic([5.4, 11.6, 8], { at: [7.2, -0.3, 0], deform: lung(1), phase: 2.1 }), color: 0xd4928e, cap: 0xad625e, layer: 1,
+          label: 'Left lung', fn: 'Two lobes and a notch for the heart; same gas-exchange job as the right lung.', cond: ['lung adenocarcinoma', 'squamous cell carcinoma', 'metastases'] },
+        Airways: { geo: merged(tube([0, 16, 0], [0, 4, 0], 1.0), tube([0, 4.3, 0], [-4.6, 0.6, 0], 0.75), tube([0, 4.3, 0], [4.8, -0.2, 0], 0.7)),
+          color: 0xe8e1d2, cap: 0xd8cfbd, layer: 2,
+          label: 'Windpipe and bronchi', fn: 'The trachea and main bronchi that carry air into each lung.', cond: ['small cell lung cancer', 'squamous cell carcinoma'] },
+      };
+    },
+    conditions: {
+      overview: { label: 'Overview (no condition)' },
+      adeno:    { label: 'Lung nodule (adenocarcinoma)', parts: ['RightLung'],
+                  growth: { kind: 'tumour', seed: [-9.0, 6.0, 2.0], r0: 0.3, r1: 2.8, stretch: [1, 1, 1], blob: 4 },
+                  note: 'The most common type of lung cancer. It often starts as a small nodule in the outer part of the lung.' },
+      central:  { label: 'Central tumour (small cell)', parts: ['Airways', 'RightLung'],
+                  growth: { kind: 'tumour', seed: [-4.2, 1.6, 0], r0: 0.4, r1: 3.0, stretch: [0.9, 1.4, 1], blob: 5 },
+                  note: 'Small cell lung cancer usually starts near the main airways in the centre of the chest and grows quickly.' },
+      mets:     { label: 'Lung metastases', parts: ['RightLung', 'LeftLung'],
+                  growth: { kind: 'multi', seeds: [[-8, -3, 3], [7.5, 4, -2], [9, -5, 1], [-6.5, 7, -3], [5.5, -1, 4]], r0: 0.2, r1: 1.2 },
+                  note: 'Cancer that has spread to the lungs from another organ, usually seen as several round nodules.' },
+    },
+  },
+  pancreas: {
+    label: 'Pancreas', axis: 'sagittal', view: [0.2, 0.35, 1],
+    note: 'Pancreas about 15 cm long: head on the patient\'s right, tail on the left.',
+    build() {
+      const seg = (r, at, ph) => organic(r, { at, bump: 0.05, phase: ph, detail: 12 });
+      return {
+        Head: { geo: merged(seg([2.4, 2.9, 2.0], [-5.6, -1.0, 0], 0.3), seg([1.4, 1.3, 1.3], [-5.0, -3.4, -0.4], 1.1)), color: 0xe3b98a, cap: 0xb98448, layer: 0,
+          label: 'Head of pancreas', fn: 'Sits in the curve of the duodenum; the bile duct runs through it. Most pancreatic cancers start here.', cond: ['pancreatic adenocarcinoma'] },
+        Body: { geo: merged(seg([1.6, 1.4, 1.3], [-3.0, 0.3, 0], 0.7), seg([2.2, 1.5, 1.3], [0, 0.8, 0], 1.9), seg([1.8, 1.3, 1.1], [3.0, 1.4, 0], 2.6)),
+          color: 0xd9ad7d, cap: 0xa9763e, layer: 1,
+          label: 'Body of pancreas', fn: 'Middle section behind the stomach; makes digestive enzymes that drain into the gut.', cond: ['pancreatic adenocarcinoma'] },
+        Tail: { geo: seg([1.7, 1.0, 0.95], [5.9, 2.3, 0], 3.3), color: 0xcfa070, cap: 0x9a6a36, layer: 2,
+          label: 'Tail of pancreas', fn: 'Reaches toward the spleen and holds many of the insulin-making islet cells.', cond: ['neuroendocrine tumour', 'pancreatic adenocarcinoma'] },
+      };
+    },
+    conditions: {
+      overview: { label: 'Overview (no condition)' },
+      head:     { label: 'Adenocarcinoma (head)', parts: ['Head'],
+                  growth: { kind: 'tumour', seed: [-5.5, -1.2, 0.3], r0: 0.3, r1: 2.3, stretch: [1, 1, 0.9], blob: 6 },
+                  note: 'Most pancreatic cancers start in the head. A growing mass here can squeeze the bile duct and cause jaundice.' },
+      tail:     { label: 'Neuroendocrine tumour (tail)', parts: ['Tail'],
+                  growth: { kind: 'tumour', seed: [6.0, 2.3, 0], r0: 0.3, r1: 1.7, stretch: [1, 0.9, 0.9], blob: 2 },
+                  note: 'Neuroendocrine tumours grow from hormone-making cells. Ones in the tail can grow fairly large before causing symptoms.' },
+    },
+  },
+};
+const CLASSES = ["glioma", "meningioma", "notumor", "pituitary"];   // same order as the notebook
+
+// ---------------------------------------------------------------------------------------
+const S = { organ: 'brain', cond: 'overview', sliced: false, layout: 'tray', axis: 'coronal',
+            thick: 2.0, gap: 3.0, growth: 0.6, focus: -1, ruler: true };
+const GLOW = new THREE.Color(0xd8341f), GREY = new THREE.Color(0x8d9399);
+
+const stage = $('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.localClippingEnabled = true;
+stage.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x2b3035);          // darker stage so white masses stand out
+const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 80);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.minDistance = 0.5; controls.maxDistance = 14;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x5a5f66, 1.7));
+const key = new THREE.DirectionalLight(0xffffff, 1.7); key.position.set(2.5, 2.5, 3); scene.add(key);
+const rim = new THREE.DirectionalLight(0xffffff, 0.9); rim.position.set(-2.5, 1.5, -2); scene.add(rim);
+
+function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+let organ = null, CM = 12;          // current organ, centimetres per model unit
+const parts = new Map();            // name -> { mesh, base, cap, layer }
+const built = {};                   // cache of built organs
+let selected = null;
+
+// ------------------------------- organ setup -------------------------------------------
+function finishOrgan(key, root, partList, cm, offset) {
+  root.updateMatrixWorld(true);
+  const o = { key, def: ORGANS[key], root, parts: partList, cm, offset, box: new THREE.Box3().setFromObject(root), seeds: {} };
+  built[key] = o;
+  return o;
 }
 
-// ---------- model loading ----------
-function setupModel(root) {
+function buildProcedural(key) {
+  const def = ORGANS[key], spec = def.build();
+  const root = new THREE.Group();
+  const list = [];
+  for (const [name, p] of Object.entries(spec)) {
+    const mesh = new THREE.Mesh(p.geo, new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.6, metalness: 0 }));
+    mesh.name = name;
+    mesh.userData = { label: p.label, function: p.fn, typical_tumor_types: p.cond };
+    root.add(mesh);
+    list.push({ name, mesh, base: new THREE.Color(p.color), cap: new THREE.Color(p.cap), layer: p.layer ?? 0 });
+  }
+  const box = new THREE.Box3().setFromObject(root);           // in cm
+  const size = box.getSize(V()), centre = box.getCenter(V());
+  const cm = Math.max(size.x, size.y, size.z) / 1.35;         // fit the organ to ~1.35 units
+  root.scale.setScalar(1 / cm);
+  root.position.copy(centre).multiplyScalar(-1 / cm);
+  scene.add(root);
+  return finishOrgan(key, root, list, cm, root.position.clone());
+}
+
+function setupBrain(root) {
+  const list = [];
   root.traverse(o => {
     if (!o.isMesh) return;
-    o.material = o.material.clone();
-    o.material.roughness = 0.6; o.material.metalness = 0;
-    parts.set(o.name, { mesh: o, base: o.material.color.clone() });
+    o.material = o.material.clone(); o.material.roughness = 0.6; o.material.metalness = 0;
+    const base = o.material.color.clone();
+    list.push({ name: o.name, mesh: o, base, cap: base.clone().lerp(new THREE.Color(0xc9a79d), 0.45).multiplyScalar(0.9), layer: 0 });
   });
-  scene.add(root); root.updateMatrixWorld(true);
-  brainRoot = root;
-  brainBox = new THREE.Box3().setFromObject(root);
-  controls.target.copy(brainBox.getCenter(new THREE.Vector3()));
-  const box = n => new THREE.Box3().setFromObject(parts.get(n).mesh);
-  const tl = box('Temporal_L').getCenter(new THREE.Vector3());
-  seeds.glioma = new THREE.Vector3(tl.x * 0.72, tl.y + 0.04, tl.z + 0.03);
-  const pb = box('Parietal_L'), pc = pb.getCenter(new THREE.Vector3());
-  seeds.meningioma = new THREE.Vector3(pb.max.x - 0.12, pc.y + 0.04, pc.z);
-  seeds.pituitary = box('PituitaryRegion').getCenter(new THREE.Vector3());
-  $('load').classList.add('hidden');
-  buildLegend(); applyClass($('cls').value);
+  scene.add(root);
+  const o = finishOrgan('brain', root, list, 12, V());
+  const box = n => new THREE.Box3().setFromObject(list.find(p => p.name === n).mesh);
+  const tl = box('Temporal_L').getCenter(V());
+  o.seeds.glioma = V(tl.x * 0.72, tl.y + 0.04, tl.z + 0.03);
+  const pb = box('Parietal_L'), pc = pb.getCenter(V());
+  o.seeds.meningioma = V(pb.max.x - 0.12, pc.y + 0.04, pc.z);
+  o.seeds.pituitary = box('PituitaryRegion').getCenter(V());
+  root.visible = S.organ === 'brain';
+  if (S.organ === 'brain') selectOrgan('brain', true);
 }
 
-const loader = new GLTFLoader();
-const pickFile = () => {
-  // file:// pages cannot fetch; let the user pick the file instead
-  const l = $('load');
-  l.innerHTML = `<div>Could not load <b>brain.glb</b> automatically (open this page through a local server).</div>
-    <label class="file ghost" style="width:auto;cursor:pointer">Choose brain.glb…<input type="file" accept=".glb" hidden></label>`;
-  l.querySelector('input').onchange = e => {
-    const f = e.target.files[0]; if (!f) return;
-    f.arrayBuffer().then(buf => loader.parse(buf, '', g => setupModel(g.scene)));
-  };
-};
-loader.load('brain.glb', g => setupModel(g.scene), undefined,
-  () => loader.load('brain.json', g => setupModel(g.scene), undefined, pickFile));
+function selectOrgan(key, keepCond) {
+  const def = ORGANS[key];
+  S.organ = key;
+  document.querySelectorAll('#organs button').forEach(b => b.classList.toggle('on', b.dataset.k === key));
+  $('brainOnly').hidden = key !== 'brain';
+  for (const o of Object.values(built)) o.root.visible = false;
+  clearSlices();
+  if (key === 'brain' && !built.brain) {            // still loading
+    organ = null; parts.clear(); $('load').classList.remove('hidden'); fillConditions(); return;
+  }
+  $('load').classList.add('hidden');
+  organ = built[key] || buildProcedural(key);
+  CM = organ.cm;
+  parts.clear();
+  for (const p of organ.parts) parts.set(p.name, p);
+  organ.root.visible = !S.sliced;
+  S.axis = def.axis; $('axis').value = S.axis;
+  if (!keepCond || !def.conditions[S.cond]) S.cond = Object.keys(def.conditions).find(k => def.conditions[k].growth) || 'overview';
+  fillConditions();
+  selected = null;
+  $('info').innerHTML = '<p class="hint">Click any part of the organ, or the white mass.</p>';
+  $('foot').textContent = `${def.note} Drawn at 1 unit = ${CM.toFixed(1)} cm.`;
+  buildLegend();
+  makeMassSlots();
+  applyCondition();
+  if (S.sliced) { buildSlices(); frameSliced(); } else frameWhole();
+}
 
-// ---------- class highlight (whole-brain view) ----------
-function applyClass(cls) {
-  current = cls;
-  const lit = new Set(CLASS_TO_PARTS[cls] || []);
-  const seeThrough = !!TUMOR[cls];   // keep lit regions translucent so the tumour shows
+function fillConditions() {
+  const def = ORGANS[S.organ];
+  $('cond').innerHTML = Object.entries(def.conditions).map(([k, c]) => `<option value="${k}">${esc(c.label)}</option>`).join('');
+  $('cond').value = S.cond;
+}
+
+function frameWhole() {
+  const size = organ.box.getSize(V()), c = organ.box.getCenter(V());
+  const d = Math.max(size.x, size.y, size.z) * 1.75 + 0.2;
+  controls.target.copy(c);
+  camera.position.copy(c).add(V(...organ.def.view).normalize().multiplyScalar(d));
+}
+
+// ------------------------------- masses (tumours, stones) ------------------------------
+let slots = [];                       // one per possible mass: { geo, flat, mesh }
+const massRoot = new THREE.Group(); scene.add(massRoot);
+const massMat = (planes, flat) => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: flat ? 0.35 : 0.45,
+  emissive: 0x6a6a6a, flatShading: !!flat, clippingPlanes: planes || null });
+const cond = () => organ && organ.def.conditions[S.cond];
+
+function makeMassSlots() {
+  massRoot.clear(); slots = [];
+  const g = cond()?.growth;
+  if (!g) return;
+  const n = g.kind === 'tumour' ? 1 : g.seeds.length;
+  for (let i = 0; i < n; i++) {
+    const flat = g.kind === 'stones';
+    const geo = flat ? STONES[i % STONES.length] : BLOBS[((g.blob || 1) + i - 1) % BLOBS.length];
+    const mesh = new THREE.Mesh(geo, massMat(null, flat));
+    mesh.material.transparent = true; mesh.renderOrder = 5;    // drawn after the see-through organ, so it stays white
+    mesh.userData.part = 'Mass';
+    massRoot.add(mesh); slots.push({ geo, flat, mesh, box: new THREE.Box3(), on: false });
+  }
+}
+
+function seedWorld(sd) {
+  if (typeof sd === 'string') return organ.seeds[sd].clone();
+  return V(...sd).divideScalar(CM).add(organ.offset);
+}
+
+function updateMasses() {
+  const g = cond()?.growth, G = S.growth;
+  slots.forEach((s, i) => {
+    let on = !!g, pos = V(), scale = V(1, 1, 1);
+    if (g && g.kind === 'tumour') {
+      const r = g.r0 + (g.r1 - g.r0) * G;
+      pos = seedWorld(g.seed).add(V(...(g.drift || [0, 0, 0])).multiplyScalar(G / CM));
+      scale = V(...g.stretch).multiplyScalar(r / CM);
+    } else if (g) {
+      const n = slots.length, start = (g.kind === 'stones' ? 0.5 : 0.6) * i / n;
+      on = G >= start;
+      const local = clamp01((G - start) / (1 - start));
+      const r1 = Array.isArray(g.r1) ? g.r1[i] : g.r1;
+      pos = seedWorld(g.seeds[i]);
+      scale = V(...(g.stretch || [1, 1, 1])).multiplyScalar((g.r0 + (r1 - g.r0) * local) / CM);
+    }
+    s.on = on;
+    s.mesh.position.copy(pos); s.mesh.scale.copy(scale);
+    s.mesh.updateMatrixWorld(true);
+    s.box.copy(s.geo.boundingBox).applyMatrix4(s.mesh.matrixWorld);
+    s.mesh.visible = on && !S.sliced;
+  });
+  updateRuler();
+}
+
+function measure() {
+  const on = slots.filter(s => s.on);
+  if (!on.length) return null;
+  let best = null, union = new THREE.Box3();
+  for (const s of on) {
+    const size = s.box.getSize(V()).multiplyScalar(CM);
+    const d = Math.max(size.x, size.y, size.z);
+    union.union(s.box);
+    if (!best || d > best.d) best = { d, size, slot: s };
+  }
+  return { count: on.length, best, union };
+}
+
+const fmt = cm => cm < 1 ? `${(cm * 10).toFixed(0)} mm` : `${cm.toFixed(1)} cm`;
+
+// ------------------------------- diameter ruler ----------------------------------------
+const rulerLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(), V()]),
+  new THREE.LineBasicMaterial({ color: 0xffd84a, depthTest: false, transparent: true }));
+rulerLine.renderOrder = 30000; rulerLine.frustumCulled = false; scene.add(rulerLine);
+const rulerEnds = new THREE.Points(new THREE.BufferGeometry().setFromPoints([V(), V()]),
+  new THREE.PointsMaterial({ color: 0xffd84a, size: 7, sizeAttenuation: false, depthTest: false, transparent: true }));
+rulerEnds.renderOrder = 30000; rulerEnds.frustumCulled = false; scene.add(rulerEnds);
+const rulerTag = makeTag(''); scene.add(rulerTag);
+
+function updateRuler() {
+  const m = measure();
+  const show = S.ruler && !S.sliced && !!m;
+  rulerLine.visible = rulerEnds.visible = rulerTag.visible = show;
+  if (!show) return;
+  const b = m.best.slot.box, size = b.getSize(V()), c = b.getCenter(V());
+  const ax = size.x >= size.y && size.x >= size.z ? 'x' : size.y >= size.z ? 'y' : 'z';
+  const A = c.clone(), B = c.clone(); A[ax] = b.min[ax]; B[ax] = b.max[ax];
+  rulerLine.geometry.setFromPoints([A, B]); rulerEnds.geometry.setFromPoints([A, B]);
+  drawTag(rulerTag, fmt(m.best.d), 'ruler');
+  rulerTag.position.copy(B).add(V(0, 0.06, 0));
+}
+
+function makeTag(text) {
+  const c = document.createElement('canvas'); c.width = 192; c.height = 64;
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  sp.userData.canvas = c; sp.scale.set(0.27, 0.09, 1); sp.renderOrder = 31000;
+  drawTag(sp, text, 'plain');
+  return sp;
+}
+function drawTag(sp, text, style) {
+  const c = sp.userData.canvas, x = c.getContext('2d');
+  x.clearRect(0, 0, c.width, c.height);
+  if (!text) { sp.material.map.needsUpdate = true; return; }
+  const bg = { plain: '#f4f5f6', hot: '#ff6a55', ruler: '#ffd84a' }[style], fg = style === 'hot' ? '#fff' : '#1f2328';
+  x.font = 'bold 34px system-ui, sans-serif';
+  const w = Math.min(184, x.measureText(text).width + 32);
+  x.fillStyle = bg; x.beginPath(); x.roundRect((c.width - w) / 2, 6, w, 52, 14); x.fill();
+  x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, c.width / 2, 33);
+  sp.material.map.needsUpdate = true;
+}
+
+// ------------------------------- whole-organ colouring ---------------------------------
+function applyCondition() {
+  const c = cond(); if (!c) return;
+  const lit = new Set(c.parts || []), hasMass = !!c.growth, plain = !c.parts && !hasMass;
   for (const [name, { mesh, base }] of parts) {
     const m = mesh.material;
-    if (cls === 'overview') {
-      m.color.copy(base); m.emissive.setRGB(0, 0, 0); m.opacity = 1; m.transparent = false; m.depthWrite = true;
-      mesh.renderOrder = 0;
+    if (plain) {
+      m.color.copy(base); m.emissive.setRGB(0, 0, 0); m.opacity = 1; m.transparent = false; m.depthWrite = true; mesh.renderOrder = 0;
     } else if (lit.has(name)) {
-      m.color.copy(GLOW); m.emissive.copy(GLOW); m.emissiveIntensity = 0.45;
-      m.opacity = seeThrough ? 0.4 : 1; m.transparent = seeThrough; m.depthWrite = !seeThrough; mesh.renderOrder = 1;
+      m.color.copy(base).lerp(GLOW, 0.75); m.emissive.copy(GLOW); m.emissiveIntensity = 0.35;
+      m.opacity = hasMass ? 0.4 : 1; m.transparent = hasMass; m.depthWrite = !hasMass; mesh.renderOrder = 1;
     } else {
-      m.color.copy(base).lerp(GREY, 0.65); m.emissive.setRGB(0, 0, 0);
-      m.opacity = MUTED_OPACITY; m.transparent = true; m.depthWrite = false; mesh.renderOrder = 1;
+      m.color.copy(base).lerp(GREY, 0.55); m.emissive.setRGB(0, 0, 0);
+      m.opacity = hasMass ? 0.35 : 0.65; m.transparent = true; m.depthWrite = false; mesh.renderOrder = 1;
     }
     m.needsUpdate = true;
   }
   if (selected) markSelected(selected);
-  document.querySelectorAll('#legend div').forEach(d => d.style.opacity =
-    cls === 'overview' || cls === 'notumor' || lit.has(d.dataset.name) ? 1 : .45);
-  updateTumor();
-  if (S.sliced) syncSlices();
-  readout();
+  document.querySelectorAll('#legend div').forEach(d => d.style.opacity = plain || !lit.size || lit.has(d.dataset.name) ? 1 : .5);
+  updateMasses();
+  if (S.sliced) syncSlices(); else readout();
 }
 
-// ---------- slicing ----------
+// ------------------------------- slicing -----------------------------------------------
 let sliceRoot = null, slices = [];
-const axisKey = () => S.axis === 'coronal' ? 'z' : 'x';
-const axisVec = () => S.axis === 'coronal' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+const AX = { coronal: ['z', V(0, 0, 1)], sagittal: ['x', V(1, 0, 0)], axial: ['y', V(0, 1, 0)] };
+const axisKey = () => AX[S.axis][0], axisVec = () => AX[S.axis][1].clone();
+const capGeo = new THREE.PlaneGeometry(4, 4);
 
 function clearSlices() {
   if (!sliceRoot) return;
@@ -312,107 +634,108 @@ function clearSlices() {
   scene.remove(sliceRoot); sliceRoot = null; slices = [];
 }
 
-// Solid cut faces ("caps") use the stencil technique from the three.js clipping-stencil example:
-// for each cutting plane, count how many surfaces lie behind each pixel; where the count is non-zero
-// the plane is inside the mesh, so a cap quad is drawn there.
-const capGeo = new THREE.PlaneGeometry(4, 4);
+// Solid cut faces ("caps") with the stencil technique from the three.js clipping-stencil example.
+// Each part gets its own stencil pass and coloured cap, drawn outer to inner, then the masses in white.
 function stencilPair(plane) {
   const base = { depthWrite: false, depthTest: false, colorWrite: false, stencilWrite: true,
                  stencilFunc: THREE.AlwaysStencilFunc, clippingPlanes: [plane] };
-  const back = new THREE.MeshBasicMaterial({ ...base, side: THREE.BackSide,
-    stencilFail: THREE.IncrementWrapStencilOp, stencilZFail: THREE.IncrementWrapStencilOp, stencilZPass: THREE.IncrementWrapStencilOp });
-  const front = new THREE.MeshBasicMaterial({ ...base, side: THREE.FrontSide,
-    stencilFail: THREE.DecrementWrapStencilOp, stencilZFail: THREE.DecrementWrapStencilOp, stencilZPass: THREE.DecrementWrapStencilOp });
-  return [back, front];
+  const inc = THREE.IncrementWrapStencilOp, dec = THREE.DecrementWrapStencilOp;
+  return [new THREE.MeshBasicMaterial({ ...base, side: THREE.BackSide, stencilFail: inc, stencilZFail: inc, stencilZPass: inc }),
+          new THREE.MeshBasicMaterial({ ...base, side: THREE.FrontSide, stencilFail: dec, stencilZFail: dec, stencilZPass: dec })];
 }
-function capMesh(color, other, isTumour) {
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0,
-    emissive: isTumour ? 0x9a9a9a : 0x000000, clippingPlanes: [other],
-    stencilWrite: true, stencilRef: 0, stencilFunc: THREE.NotEqualStencilFunc,
-    stencilFail: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp, stencilZPass: THREE.ReplaceStencilOp,
-    polygonOffset: isTumour, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+function capMesh(color, other, layer, isMass) {
+  const rep = THREE.ReplaceStencilOp;
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, emissive: isMass ? 0x9a9a9a : 0x000000,
+    clippingPlanes: [other], stencilWrite: true, stencilRef: 0, stencilFunc: THREE.NotEqualStencilFunc,
+    stencilFail: rep, stencilZFail: rep, stencilZPass: rep,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -(2 + 3 * layer) });
   const cap = new THREE.Mesh(capGeo, m);
+  cap.frustumCulled = false;
   cap.onAfterRender = r => r.clearStencil();
   return cap;
 }
 
 function buildSlices() {
   clearSlices();
+  if (!organ) return;
   sliceRoot = new THREE.Group(); scene.add(sliceRoot);
   const a = axisVec(), k = axisKey(), t = S.thick / CM;
-  const lo = brainBox.min[k], hi = brainBox.max[k];
+  const lo = organ.box.min[k], hi = organ.box.max[k];
   const n = Math.ceil((hi - lo) / t - 1e-6);
+  const ordered = [...parts.values()].sort((p, q) => p.layer - q.layer);
   for (let i = 0; i < n; i++) {
     const s = { lo: lo + i * t, hi: Math.min(hi, lo + (i + 1) * t), group: new THREE.Group(),
                 planes: [new THREE.Plane(a.clone(), 0), new THREE.Plane(a.clone().negate(), 0)],
-                tumorMeshes: [], meshes: [], caps: [] };
-    s.lp = [new THREE.Plane(a.clone(), -s.lo), new THREE.Plane(a.clone().negate(), s.hi)];   // model-space planes
+                meshes: [], massMeshes: [], caps: [], massCaps: [] };
+    s.lp = [new THREE.Plane(a.clone(), -s.lo), new THREE.Plane(a.clone().negate(), s.hi)];
     s.group.matrixAutoUpdate = false;
-    s.label = n - i;   // slice 1 = front (coronal) or patient's left (sagittal)
+    s.label = n - i;
     s.tag = makeTag(String(s.label)); sliceRoot.add(s.tag);
-    // visible outer surfaces of the slab
-    for (const [name, { mesh, base }] of parts) {
-      const m = new THREE.Mesh(mesh.geometry, new THREE.MeshStandardMaterial({ color: base.clone(), roughness: 0.6, clippingPlanes: s.planes }));
-      m.matrixAutoUpdate = false; m.matrix.copy(mesh.matrixWorld); m.renderOrder = 10000;
-      m.userData = { part: name, slice: i }; s.group.add(m); s.meshes.push(m);
+    for (const p of ordered) {
+      const m = new THREE.Mesh(p.mesh.geometry, new THREE.MeshStandardMaterial({ color: p.base.clone(), roughness: 0.6, clippingPlanes: s.planes }));
+      m.matrixAutoUpdate = false; m.matrix.copy(p.mesh.matrixWorld); m.renderOrder = 10000;
+      m.userData = { part: p.name, slice: i }; s.group.add(m); s.meshes.push(m);
     }
-    const tv = new THREE.Mesh(tumorGeo, tumorFrontMat(s.planes));
-    tv.renderOrder = 10000; tv.userData = { part: 'Tumour', slice: i };
-    s.group.add(tv); s.tumorMeshes.push(tv); s.meshes.push(tv);
-    // stencil groups + caps, one set per cutting plane
+    slots.forEach((sl, j) => {
+      const m = new THREE.Mesh(sl.geo, massMat(s.planes, sl.flat)); m.renderOrder = 10000;
+      m.userData = { part: 'Mass', slice: i, slot: j }; s.group.add(m); s.meshes.push(m); s.massMeshes.push(m);
+    });
     s.planes.forEach((pl, j) => {
-      const other = s.planes[1 - j], r = 1 + (i * 2 + j) * 4;
-      for (const [, { mesh }] of parts) for (const mat of stencilPair(pl)) {
-        const m = new THREE.Mesh(mesh.geometry, mat);
-        m.matrixAutoUpdate = false; m.matrix.copy(mesh.matrixWorld); m.renderOrder = r; s.group.add(m);
+      const other = s.planes[1 - j], [sb, sf] = stencilPair(pl);
+      let r = 1 + (i * 2 + j) * 200;
+      ordered.forEach((p, li) => {
+        for (const mat of [sb, sf]) {
+          const m = new THREE.Mesh(p.mesh.geometry, mat);
+          m.matrixAutoUpdate = false; m.matrix.copy(p.mesh.matrixWorld); m.renderOrder = r; s.group.add(m);
+        }
+        const cap = capMesh(p.cap, other, li, false); cap.renderOrder = r + 1; r += 2;
+        sliceRoot.add(cap); s.caps.push({ plane: pl, mesh: cap });
+      });
+      if (slots.length) {
+        slots.forEach((sl, jj) => {
+          for (const mat of [sb, sf]) {
+            const m = new THREE.Mesh(sl.geo, mat); m.renderOrder = r; m.userData = { slot: jj }; s.group.add(m); s.massMeshes.push(m);
+          }
+        });
+        const mc = capMesh(0xffffff, other, ordered.length + 4, true); mc.renderOrder = r + 1;
+        sliceRoot.add(mc); s.caps.push({ plane: pl, mesh: mc, mass: true }); s.massCaps.push(mc);
       }
-      const bc = capMesh(CAP_TISSUE, other, false); bc.renderOrder = r + 1;
-      for (const mat of stencilPair(pl)) {
-        const m = new THREE.Mesh(tumorGeo, mat); m.renderOrder = r + 2; s.group.add(m); s.tumorMeshes.push(m);
-      }
-      const tc = capMesh(0xffffff, other, true); tc.renderOrder = r + 3; tc.userData.tumourCap = true;
-      sliceRoot.add(bc, tc); s.caps.push({ plane: pl, meshes: [bc, tc] });
     });
     sliceRoot.add(s.group); slices.push(s);
   }
   layoutSlices(); syncSlices();
 }
 
-function makeTag(text) {
-  const c = document.createElement('canvas'); c.width = 128; c.height = 64;
-  const x = c.getContext('2d');
-  x.fillStyle = 'rgba(31,35,40,.85)'; x.beginPath(); x.roundRect(24, 6, 80, 52, 14); x.fill();
-  x.fillStyle = '#fff'; x.font = 'bold 34px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillText(text, 64, 33);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }));
-  sp.scale.set(0.2, 0.1, 1); sp.renderOrder = 20000;
-  return sp;
+function faceSize() {
+  const size = organ.box.getSize(V());
+  return S.axis === 'coronal' ? [size.x, size.y] : S.axis === 'sagittal' ? [size.z, size.y] : [size.x, size.z];
 }
 
-// Places every slice: "tray" lays them out in a grid with cut faces toward the viewer,
-// "row" keeps them in anatomical order along the cutting axis. Clipping planes and caps follow.
 function layoutSlices() {
+  if (!slices.length) return;
   const n = slices.length, a = axisVec(), k = axisKey(), g = S.gap / CM;
-  const c0 = brainBox.getCenter(new THREE.Vector3()), size = brainBox.getSize(new THREE.Vector3());
+  const c0 = organ.box.getCenter(V());
   const R = new THREE.Matrix4();
-  if (S.layout === 'tray' && S.axis === 'sagittal') R.makeRotationY(-Math.PI / 2);   // turn +X faces toward +Z
-  const fw = (S.axis === 'coronal' ? size.x : size.z) + g, fh = size.y + g;
+  if (S.layout === 'tray') {
+    if (S.axis === 'sagittal') R.makeRotationY(-Math.PI / 2);   // +X faces turn toward the viewer
+    if (S.axis === 'axial') R.makeRotationX(Math.PI / 2);       // +Y faces turn toward the viewer
+  }
+  const [fw0, fh0] = faceSize(), fw = fw0 + g, fh = fh0 + g;
   const cols = Math.max(1, Math.min(n, Math.round(Math.sqrt(n * fh / fw * 1.7)))), rows = Math.ceil(n / cols);
   S.grid = { cols, rows, fw, fh };
+  const any = slots.some(s => s.on);
   slices.forEach((s, i) => {
     const ci = c0.clone(); ci[k] = (s.lo + s.hi) / 2;
-    let M;
+    let M, faceH;
     if (S.layout === 'row') {
       const off = (i - (n - 1) / 2) * g;
-      s.off = off;
       M = new THREE.Matrix4().makeTranslation(a.x * off, a.y * off, a.z * off);
-      s.face = a.clone();
+      s.face = a.clone(); faceH = organ.box.getSize(V()).y;
     } else {
       const idx = s.label - 1, col = idx % cols, row = Math.floor(idx / cols);
       const rc = ci.clone().applyMatrix4(R);
       M = new THREE.Matrix4().makeTranslation((col - (cols - 1) / 2) * fw - rc.x, -(row - (rows - 1) / 2) * fh - rc.y, -rc.z).multiply(R);
-      s.face = new THREE.Vector3(0, 0, 1);
+      s.face = V(0, 0, 1); faceH = fh0;
     }
     s.center = ci.clone().applyMatrix4(M);
     s.group.matrix.copy(M); s.group.matrixWorldNeedsUpdate = true;
@@ -420,101 +743,111 @@ function layoutSlices() {
     const show = S.focus < 0 || S.focus === i;
     s.group.visible = show;
     s.tag.visible = show && S.focus < 0;
-    s.tag.position.copy(s.center).add(new THREE.Vector3(0, size.y / 2 + 0.03, 0));
-    for (const { plane, meshes } of s.caps) {
-      const pt = plane.projectPoint(s.center, new THREE.Vector3());   // centre the cap on this slice
-      for (const m of meshes) {
-        m.position.copy(pt); m.lookAt(pt.x - plane.normal.x, pt.y - plane.normal.y, pt.z - plane.normal.z);
-        m.visible = show && (!m.userData.tumourCap || (!!TUMOR[current] && !tumorBox.isEmpty()));
-      }
+    s.tag.position.copy(s.center).add(V(0, faceH / 2 + 0.05, 0));
+    for (const { plane, mesh, mass } of s.caps) {
+      const pt = plane.projectPoint(s.center, V());
+      mesh.position.copy(pt); mesh.lookAt(pt.x - plane.normal.x, pt.y - plane.normal.y, pt.z - plane.normal.z);
+      mesh.visible = show && (!mass || any);
     }
   });
 }
 
 function syncSlices() {
-  const k = axisKey(), on = !!TUMOR[current] && !tumorBox.isEmpty();
+  if (!slices.length) { readout(); return; }
+  const k = axisKey(), any = slots.some(s => s.on);
   for (const s of slices) {
-    for (const m of s.tumorMeshes) { m.visible = on; m.position.copy(tumor.position); m.scale.copy(tumor.scale); }
+    for (const m of s.massMeshes) { const sl = slots[m.userData.slot]; m.visible = sl.on; m.position.copy(sl.mesh.position); m.scale.copy(sl.mesh.scale); }
+    s.hasMass = slots.some(sl => sl.on && sl.box.max[k] > s.lo && sl.box.min[k] < s.hi);
     const show = S.focus < 0 || S.focus === slices.indexOf(s);
-    for (const c of s.caps) for (const m of c.meshes) if (m.userData.tumourCap) m.visible = on && show;
-    s.tag.material.color.set(s.hasTumor ? 0xff6a55 : 0xffffff);
-    s.hasTumor = on && tumorBox.max[k] > s.lo && tumorBox.min[k] < s.hi;
+    for (const mc of s.massCaps) mc.visible = any && show;
+    drawTag(s.tag, String(s.label), s.hasMass ? 'hot' : 'plain');
   }
   renderStrip(); readout();
 }
 
 function renderStrip() {
   const el = $('strip');
+  const dir = { coronal: 'front', sagittal: 'left', axial: 'top' }[S.axis];
   const ordered = [...slices].sort((p, q) => p.label - q.label);
-  el.innerHTML = `<button data-i="-1" class="${S.focus < 0 ? 'sel' : ''}">All</button>` +
-    ordered.map(s => { const i = slices.indexOf(s);
-      return `<button data-i="${i}" class="${s.hasTumor ? 't' : ''} ${S.focus === i ? 'sel' : ''}"
-        title="${(s.hi - s.lo) * CM > 0 ? ((s.label - 1) * S.thick).toFixed(1) + '–' + ((s.label - 1) * S.thick + (s.hi - s.lo) * CM).toFixed(1) + ' cm from the ' + (S.axis === 'coronal' ? 'front' : 'left') : ''}">${s.label}</button>`; }).join('');
+  el.innerHTML = `<button data-i="-1" class="${S.focus < 0 ? 'sel' : ''}">All</button>` + ordered.map(s => {
+    const i = slices.indexOf(s), from = (s.label - 1) * S.thick, to = from + (s.hi - s.lo) * CM;
+    return `<button data-i="${i}" class="${s.hasMass ? 't' : ''} ${S.focus === i ? 'sel' : ''}" title="${from.toFixed(1)}–${to.toFixed(1)} cm from the ${dir}">${s.label}</button>`;
+  }).join('');
   el.querySelectorAll('button').forEach(b => b.onclick = () => focusSlice(+b.dataset.i));
 }
 
-function readout() {
-  const el = $('readout');
-  if (!TUMOR[current]) {
-    el.textContent = current === 'notumor' ? 'No tumour: nothing to show.' : 'Choose glioma, meningioma or pituitary to show a simulated tumour.';
-    $('scale').textContent = S.sliced ? `${slices.length} slices × ${S.thick.toFixed(1)} cm` : '';
-    return;
-  }
-  const size = tumorBox.getSize(new THREE.Vector3());
-  const widest = Math.max(size.x, size.y, size.z) * CM;
-  const along = (S.axis === 'coronal' ? size.z : size.x) * CM;
-  let txt = `Simulated ${current} tumour, about <b>${widest.toFixed(1)} cm</b> at its widest.`;
-  if (S.sliced) {
-    const hit = slices.filter(s => s.hasTumor).map(s => s.label).sort((p, q) => p - q);
-    const dir = S.axis === 'coronal' ? 'front to back' : 'left to right';
-    txt += hit.length
-      ? ` It spans <b>${along.toFixed(1)} cm</b> ${dir} and reaches <b>${hit.length} of ${slices.length}</b> slices (${hit[0]}${hit.length > 1 ? '–' + hit[hit.length - 1] : ''}).`
-      : '';
-  } else {
-    txt += ' Switch to <b>Sliced</b> to see how many slices it reaches.';
-  }
-  el.innerHTML = txt;
-  $('scale').textContent = S.sliced ? `${slices.length} slices × ${S.thick.toFixed(1)} cm` : '';
+function ranges(nums) {
+  const out = []; let a = null, b = null;
+  for (const x of nums) { if (a === null) { a = b = x; } else if (x === b + 1) b = x; else { out.push(a === b ? `${a}` : `${a}–${b}`); a = b = x; } }
+  if (a !== null) out.push(a === b ? `${a}` : `${a}–${b}`);
+  return out.join(', ');
 }
 
-function viewDir() { return S.axis === 'coronal' ? new THREE.Vector3(0.75, 0.4, 1) : new THREE.Vector3(1, 0.4, 0.75); }
+function readout() {
+  const c = cond(), g = c?.growth, m = measure();
+  $('scale').textContent = S.sliced && slices.length ? `${slices.length} slices × ${S.thick.toFixed(1)} cm` : '';
+  if (!g || !m) {
+    $('dia').textContent = '—'; $('diaL').textContent = 'Diameter (largest)';
+    $('readout').textContent = c && c.parts && !g ? 'No mass for this condition.' : 'Choose a condition to show a simulated mass.';
+    return;
+  }
+  const { d, size } = m.best;
+  const stones = g.kind === 'stones', multi = g.kind !== 'tumour';
+  $('diaL').textContent = stones ? 'Largest stone (diameter)' : multi ? 'Largest mass (diameter)' : 'Tumour diameter (largest)';
+  $('dia').innerHTML = `${fmt(d)}${multi ? `<small>${m.count} ${stones ? (m.count === 1 ? 'stone' : 'stones') : (m.count === 1 ? 'mass' : 'masses')}</small>` : ''}`;
+  const dims = [size.x, size.y, size.z].sort((p, q) => q - p);
+  const vol = Math.PI / 6 * size.x * size.y * size.z;
+  let txt = `${dims.map(x => x.toFixed(1)).join(' × ')} cm`;
+  if (!stones) txt += `, volume about ${vol < 10 ? vol.toFixed(1) : vol.toFixed(0)} cm³`;
+  txt += '.';
+  if (stones) txt += d < 0.5 ? ' Under 5 mm: stones this small often pass on their own.' : d < 1 ? ' 5–10 mm: may pass, but less likely.' : ' Over 1 cm: usually too large to pass on its own.';
+  if (S.sliced && slices.length) {
+    const hit = slices.filter(s => s.hasMass).map(s => s.label).sort((p, q) => p - q);
+    const k = axisKey(), along = (m.union.max[k] - m.union.min[k]) * CM;
+    const dir = { coronal: 'front to back', sagittal: 'left to right', axial: 'top to bottom' }[S.axis];
+    if (hit.length) txt += ` Spans <b>${along.toFixed(1)} cm</b> ${dir}, in <b>${hit.length} of ${slices.length}</b> slices (${ranges(hit)}).`;
+  }
+  $('readout').innerHTML = txt;
+}
+
+function viewDir() { return { coronal: V(0.75, 0.4, 1), sagittal: V(1, 0.4, 0.75), axial: V(0.6, 1, 0.8) }[S.axis]; }
 
 function frameSliced() {
+  if (!organ || !slices.length) return;
   if (S.layout === 'tray') {
     const { cols, rows, fw, fh } = S.grid;
     const ext = Math.max(cols * fw / Math.max(camera.aspect, 0.6), rows * fh);
     controls.target.set(0, 0, 0);
-    camera.position.set(0, ext * 0.12, ext * 1.45 + 0.3);
+    camera.position.set(0, ext * 0.1, ext * 1.85 + 0.2);
     return;
   }
   const k = axisKey(), n = slices.length;
-  const span = (brainBox.max[k] - brainBox.min[k]) + (n - 1) * S.gap / CM;
-  const c = brainBox.getCenter(new THREE.Vector3());
+  const span = (organ.box.max[k] - organ.box.min[k]) + (n - 1) * S.gap / CM;
+  const c = organ.box.getCenter(V());
   controls.target.copy(c);
   camera.position.copy(c).add(viewDir().normalize().multiplyScalar(1.0 + span * 1.1));
 }
 
 function focusSlice(i) {
-  S.focus = i; layoutSlices(); renderStrip();
+  S.focus = i; layoutSlices(); syncSlices();
   if (i < 0) { frameSliced(); return; }
   const s = slices[i];
   controls.target.copy(s.center);
-  // look straight at the slice's cut face
-  camera.position.copy(s.center).add(s.face.clone().multiplyScalar(1.6)).add(new THREE.Vector3(0, 0.1, 0));
+  camera.position.copy(s.center).add(s.face.clone().multiplyScalar(1.6)).add(V(0, 0.1, 0));
 }
 
 function setSliced(on) {
   S.sliced = on; S.focus = -1;
   $('mWhole').classList.toggle('on', !on); $('mSlice').classList.toggle('on', on);
   $('slicebox').hidden = !on;
-  if (!brainRoot) return;
-  brainRoot.visible = !on;
-  updateTumor();
+  if (!organ) return;
+  organ.root.visible = !on;
+  updateMasses();
   if (on) { buildSlices(); frameSliced(); }
-  else { clearSlices(); controls.target.copy(brainBox.getCenter(new THREE.Vector3())); camera.position.set(2.3, 0.18, 0); readout(); }
+  else { clearSlices(); frameWhole(); readout(); }
 }
 
-// ---------- predictions ----------
+// ------------------------------- brain predictions -------------------------------------
 function showBars(probs, source) {
   const bars = $('bars');
   if (!probs) { bars.innerHTML = ''; $('src').textContent = source; return; }
@@ -524,65 +857,67 @@ function showBars(probs, source) {
     <span class="v">${(probs[c] * 100).toFixed(1)}%</span></div>`).join('');
   $('src').textContent = source;
 }
-
 function mockPrediction() {
-  // fake softmax output: one class dominant, the rest share the remainder
   const winner = CLASSES[Math.floor(Math.random() * CLASSES.length)];
   const raw = CLASSES.map(c => c === winner ? 4 + Math.random() * 4 : Math.random());
   const sum = raw.reduce((a, b) => a + b, 0);
   return { predicted_class: winner, probabilities: Object.fromEntries(CLASSES.map((c, i) => [c, raw[i] / sum])) };
 }
-
+function setCondition(k) {
+  S.cond = k; $('cond').value = k;
+  if (S.sliced) clearSlices();          // slices hold clones of the old masses
+  makeMassSlots(); applyCondition();
+  if (S.sliced) { buildSlices(); }
+}
 function usePrediction(p, source) {
-  $('cls').value = p.predicted_class;
-  applyClass(p.predicted_class);
+  if (S.organ !== 'brain') selectOrgan('brain', true);
+  setCondition(p.predicted_class);
   showBars(p.probabilities, source);
 }
 
-// ---------- info panel ----------
+// ------------------------------- info panel --------------------------------------------
 function buildLegend() {
   const el = $('legend');
   el.innerHTML = [...parts].map(([name, { mesh, base }]) =>
     `<div data-name="${name}"><span class="sw" style="background:#${base.getHexString()}"></span>${esc(mesh.userData.label || name)}</div>`).join('');
   el.querySelectorAll('div').forEach(d => d.onclick = () => select(d.dataset.name));
 }
-
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-
 function markSelected(name) {
   const p = parts.get(name);
-  if (p && !p.mesh.material.emissive.equals(GLOW)) { p.mesh.material.emissive.setRGB(0.12, 0.12, 0.12); p.mesh.material.emissiveIntensity = 1; }
+  if (p && cond() && !cond().parts) { p.mesh.material.emissive.setRGB(0.12, 0.12, 0.12); p.mesh.material.emissiveIntensity = 1; }
 }
-
 function select(name) {
-  if (name === 'Tumour') {
-    const t = TUMOR[current]; if (!t) return;
-    $('info').innerHTML = `<h2>Simulated ${esc(current)} tumour</h2><p>${esc(t.note)}</p>
-      <p class="hint">Its shape and size are made up for teaching. They are not taken from a scan.</p>`;
+  if (name === 'Mass') {
+    const c = cond(); if (!c || !c.growth) return;
+    const m = measure();
+    $('info').innerHTML = `<h2>Simulated ${esc(c.label.toLowerCase())}</h2><p>${esc(c.note)}</p>
+      ${m ? `<p><b>Largest:</b> ${fmt(m.best.d)} across.</p>` : ''}
+      <p class="hint">Shape and size are made up for teaching, not taken from a scan.</p>`;
     return;
   }
   const p = parts.get(name); if (!p) return;
-  selected = name; if (!S.sliced) applyClass(current);
+  selected = name; if (!S.sliced) applyCondition();
   const u = p.mesh.userData;
-  const tumors = Array.isArray(u.typical_tumor_types) ? u.typical_tumor_types : [];
+  const list = Array.isArray(u.typical_tumor_types) ? u.typical_tumor_types : [];
   $('info').innerHTML = `<h2>${esc(u.label || name)}</h2>
     <p>${esc(u.function || 'No description in the model file.')}</p>
-    <label class="h" style="margin:6px 0 4px">Tumour types often seen here</label>
-    <div class="chips">${tumors.map(t => `<span class="chip">${esc(t)}</span>`).join('') || '<span class="hint">none listed</span>'}</div>`;
+    <label class="h" style="margin:6px 0 4px">Conditions often seen here</label>
+    <div class="chips">${list.map(t => `<span class="chip">${esc(t)}</span>`).join('') || '<span class="hint">none listed</span>'}</div>`;
 }
 
-// ---------- picking: click (not drag) selects; hover shows the name ----------
+// ------------------------------- picking -----------------------------------------------
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(), tip = $('tip');
 let down = null;
 function pick(ev) {
+  if (!organ) return null;
   const r = renderer.domElement.getBoundingClientRect();
   ptr.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ptr, camera);
   if (!S.sliced) {
-    const hit = ray.intersectObjects([...parts.values()].map(p => p.mesh), false)[0];
-    return hit ? hit.object.name : null;
+    const hit = ray.intersectObjects([...parts.values()].map(p => p.mesh).concat(slots.filter(s => s.on).map(s => s.mesh)), false)[0];
+    return hit ? (hit.object.userData.part === 'Mass' ? 'Mass' : hit.object.name) : null;
   }
-  // sliced: ignore hits on parts that are clipped away
   const targets = slices.filter(s => s.group.visible).flatMap(s => s.meshes.filter(m => m.visible));
   targets.forEach(m => m.material.side = THREE.DoubleSide);
   const hits = ray.intersectObjects(targets, false);
@@ -593,7 +928,7 @@ function pick(ev) {
   }
   return null;
 }
-const nameOf = n => n === 'Tumour' ? 'Tumour (simulated)' : (parts.get(n)?.mesh.userData.label || n);
+const nameOf = n => n === 'Mass' ? `${cond()?.label || 'Mass'} (simulated)` : (parts.get(n)?.mesh.userData.label || n);
 renderer.domElement.addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
 renderer.domElement.addEventListener('pointerup', e => {
   if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) { const n = pick(e); if (n) select(n); }
@@ -610,8 +945,10 @@ renderer.domElement.addEventListener('pointermove', e => {
   } else tip.style.display = 'none';
 });
 
-// ---------- controls ----------
-$('cls').onchange = e => { applyClass(e.target.value); showBars(null, 'Manual selection.'); };
+// ------------------------------- controls ----------------------------------------------
+$('organs').innerHTML = Object.entries(ORGANS).map(([k, o]) => `<button data-k="${k}">${o.label}</button>`).join('');
+document.querySelectorAll('#organs button').forEach(b => b.onclick = () => { stopPlay(); selectOrgan(b.dataset.k); });
+$('cond').onchange = e => { setCondition(e.target.value); if (S.organ === 'brain') showBars(null, 'Manual selection.'); };
 $('mock').onclick = () => usePrediction(mockPrediction(), 'Mock prediction (random numbers, no model).');
 $('json').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
@@ -624,38 +961,56 @@ $('json').onchange = async e => {
 };
 $('mWhole').onclick = () => setSliced(false);
 $('mSlice').onclick = () => setSliced(true);
+$('ruler').onchange = e => { S.ruler = e.target.checked; updateRuler(); };
 function setGrowth(v) {
   S.growth = v; $('grow').value = Math.round(v * 100); $('growO').textContent = Math.round(v * 100) + '%';
-  updateTumor(); if (S.sliced) syncSlices(); else readout();
+  updateMasses(); if (S.sliced) { layoutSlices(); syncSlices(); } else readout();
 }
 $('grow').oninput = e => setGrowth(e.target.value / 100);
 let playing = null;
+function stopPlay() { if (playing) cancelAnimationFrame(playing); playing = null; $('play').textContent = '▶ Play growth'; }
 $('play').onclick = () => {
-  if (playing) { cancelAnimationFrame(playing); playing = null; $('play').textContent = '▶ Play growth'; return; }
-  if (!TUMOR[current]) { $('cls').value = 'glioma'; applyClass('glioma'); }
+  if (playing) { stopPlay(); return; }
+  if (!cond()?.growth) { const k = Object.keys(organ.def.conditions).find(k => organ.def.conditions[k].growth); if (k) setCondition(k); }
   const t0 = performance.now(); $('play').textContent = '■ Stop';
   const step = now => {
     const k = Math.min(1, (now - t0) / 6000); setGrowth(k);
-    if (k < 1) playing = requestAnimationFrame(step); else { playing = null; $('play').textContent = '▶ Play growth'; }
+    if (k < 1) playing = requestAnimationFrame(step); else stopPlay();
   };
   playing = requestAnimationFrame(step);
 };
-const setLayout = l => { S.layout = l; S.focus = -1; $('lTray').classList.toggle('on', l === 'tray'); $('lRow').classList.toggle('on', l === 'row'); layoutSlices(); renderStrip(); frameSliced(); };
+const setLayout = l => { S.layout = l; S.focus = -1; $('lTray').classList.toggle('on', l === 'tray'); $('lRow').classList.toggle('on', l === 'row'); layoutSlices(); syncSlices(); frameSliced(); };
 $('lTray').onclick = () => setLayout('tray');
 $('lRow').onclick = () => setLayout('row');
 $('axis').onchange = e => { S.axis = e.target.value; S.focus = -1; buildSlices(); frameSliced(); };
 $('thick').oninput = e => { S.thick = +e.target.value; $('thickO').textContent = S.thick.toFixed(1) + ' cm'; S.focus = -1; buildSlices(); frameSliced(); };
 $('gap').oninput = e => { S.gap = +e.target.value; $('gapO').textContent = S.gap.toFixed(1) + ' cm'; layoutSlices(); if (S.focus >= 0) focusSlice(S.focus); else frameSliced(); };
 
+// ------------------------------- start -------------------------------------------------
+const loader = new GLTFLoader();
+const brainFailed = () => {
+  const l = $('load');
+  l.innerHTML = `<div>Could not load <b>brain.glb</b> automatically (open this page through a local server).<br>The other organs work without it.</div>
+    <label class="file ghost" style="width:auto;cursor:pointer">Choose brain.glb…<input type="file" accept=".glb" hidden></label>`;
+  l.querySelector('input').onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    f.arrayBuffer().then(buf => loader.parse(buf, '', g => setupBrain(g.scene)));
+  };
+};
+selectOrgan('brain');
+loader.load('brain.glb', g => setupBrain(g.scene), undefined,
+  () => loader.load('brain.json', g => setupBrain(g.scene), undefined, brainFailed));
+
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
-  if (!S.sliced) {
-    const t = clock.getElapsedTime();
-    for (const n of CLASS_TO_PARTS[current] || []) { const p = parts.get(n); if (p) p.mesh.material.emissiveIntensity = 0.35 + 0.2 * Math.sin(t * 3); }
+  if (!S.sliced && organ) {
+    const t = clock.getElapsedTime(), c = cond();
+    for (const n of c?.parts || []) { const p = parts.get(n); if (p) p.mesh.material.emissiveIntensity = 0.25 + 0.15 * Math.sin(t * 3); }
   }
   controls.update(); renderer.render(scene, camera);
 });
-window.NeuroLens = { applyClass, select, parts, mockPrediction, setSliced, setGrowth, focusSlice, setLayout, get slices() { return slices; } };
+window.NeuroLens = { selectOrgan, setCondition, setSliced, setGrowth, focusSlice, setLayout, parts, mockPrediction,
+  get slices() { return slices; }, get organ() { return organ; }, measure };
 </script>
 </body>
 </html>
