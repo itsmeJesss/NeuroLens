@@ -20,6 +20,8 @@
   .bar h1 { font-size:22px; margin:0; font-weight:900; letter-spacing:-.01em; display:flex; align-items:center; gap:8px; }
   .bar h1 .dot { width:14px; height:14px; border-radius:50%; background:var(--accent); }
   .organs { display:flex; gap:6px; margin-left:auto; flex-wrap:wrap; }
+  .level { width:auto; }
+  .level button { width:auto; padding:6px 12px; font-size:13.5px; }
   .organs button { width:auto; padding:6px 12px; font-size:13.5px; font-weight:800; background:var(--bg); color:var(--muted); border:2px solid transparent; border-radius:999px; }
   .organs button:hover { color:var(--ink); }
   .organs button.on { background:var(--tint); color:var(--ink); border-color:var(--accent); }
@@ -106,6 +108,7 @@
   <a class="back" href="index.html">← All organs</a>
   <h1><span class="dot"></span><span id="organTitle">Brain</span></h1>
   <div class="organs" id="organs" aria-label="Switch organ"></div>
+  <div class="seg level" role="group" aria-label="Reading level"><button id="lvSimple">Simple</button><button id="lvMed">Med student</button></div>
 </header>
 <div class="app">
   <aside>
@@ -207,7 +210,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PARTS as MED_PARTS, CONDITIONS as MED_COND, sizeNote, SIZE_SOURCES, CASES } from './medinfo.js?v=4';
+import { PARTS as MED_PARTS, CONDITIONS as MED_COND, sizeNote, SIZE_SOURCES, CASES, GROWTH, REFERENCES, SIMPLE_PARTS, SIMPLE_CONDITIONS } from './medinfo.js?v=5';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const $ = id => document.getElementById(id);
@@ -539,7 +542,7 @@ const THEME = { brain: ['#6f55ad', '#efe9fb'], kidney: ['#a63a31', '#fbe4e0'], l
 const CLASSES = ["glioma", "meningioma", "notumor", "pituitary"];   // same order as the notebook
 
 // ---------------------------------------------------------------------------------------
-const S = { organ: 'brain', cond: 'overview', sliced: false, layout: 'tray', axis: 'coronal',
+const S = { level: (() => { try { return localStorage.getItem('nl-level') || 'simple'; } catch { return 'simple'; } })(), organ: 'brain', cond: 'overview', sliced: false, layout: 'tray', axis: 'coronal',
             thick: 2.0, gap: 3.0, growth: 0.6, focus: -1, ruler: true };
 const GLOW = new THREE.Color(0xd8341f), GREY = new THREE.Color(0x8d9399);
 
@@ -627,7 +630,7 @@ function selectOrgan(key, keepCond) {
   $('organTitle').textContent = def.label; document.title = `${def.label} · NeuroLens`;
   document.documentElement.style.setProperty('--accent', THEME[key][0]);
   document.documentElement.style.setProperty('--tint', THEME[key][1]);
-  if (location.hash.slice(1) !== key) history.replaceState(null, '', '#' + key);
+  if (location.hash.slice(1).split('/')[0] !== key) history.replaceState(null, '', '#' + key);
   $('brainOnly').hidden = key !== 'brain';
   for (const o of Object.values(built)) o.root.visible = false;
   clearSlices();
@@ -645,6 +648,7 @@ function selectOrgan(key, keepCond) {
   fillConditions();
   selected = null;
   $('info').innerHTML = '<p class="hint">Hover over any part or the white mass for quick notes. Click it to keep the full notes here.</p>';
+  delete $('info').dataset.pin;
   $('foot').textContent = `${def.note} Drawn at 1 unit = ${CM.toFixed(1)} cm.`;
   buildLegend();
   makeMassSlots();
@@ -1102,10 +1106,29 @@ function markSelected(name) {
 }
 const medPart = n => MED_PARTS[S.organ]?.[n];
 const medCond = () => MED_COND[S.organ]?.[S.cond];
+const ckey = () => `${S.organ}/${S.cond}`;
 const list = a => `<ul>${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+// The same title everywhere; the words underneath depend on the reading level
+function partEntry(n) {
+  const med = medPart(n); if (!med) return null;
+  if (S.level === 'simple') { const e = SIMPLE_PARTS[S.organ]?.[n]; if (e) return { title: med.title, sub: e.sub, key: e.key, sections: [] }; }
+  return med;
+}
+function condEntry() {
+  const med = medCond(); if (!med) return null;
+  if (S.level === 'simple') {
+    const e = SIMPLE_CONDITIONS[ckey()];
+    if (e) return { title: med.title, sub: e.sub, key: e.key, sections: [['How it grows and spreads', e.grows]] };
+  }
+  const refs = REFERENCES[ckey()] || [];
+  const refHTML = refs.map(([t, u]) => u ? `<li><a href="${u}" target="_blank" rel="noopener">${esc(t)}</a></li>` : `<li>${esc(t)}</li>`).join('') +
+    REFERENCES.core.map(t => `<li>${esc(t)}</li>`).join('');
+  return { ...med, sections: [...(med.sections || []), ['How it grows and spreads', GROWTH[ckey()] || []]], refHTML };
+}
 function notesHTML(e, extra = '') {
-  return `<h2>${esc(e.title)}</h2><p class="s">${esc(e.sub)}</p>${extra}<h3>Key points</h3>${list(e.key)}` +
-    (e.sections || []).map(([h, b]) => `<h3>${esc(h)}</h3>${list(b)}`).join('');
+  return `<h2>${esc(e.title)}</h2><p class="s">${esc(e.sub)}</p>${extra}<h3>${S.level === 'simple' ? 'In short' : 'Key points'}</h3>${list(e.key)}` +
+    (e.sections || []).filter(([, b]) => b && b.length).map(([h, b]) => `<h3>${esc(h)}</h3>${list(b)}`).join('') +
+    (e.refHTML ? `<h3>References and further reading</h3><ul class="refs">${e.refHTML}</ul>` : '');
 }
 function massLine() {
   const m = measure(); if (!m) return '';
@@ -1127,25 +1150,26 @@ function caseHTML() {
     `<p class="s" style="margin:0">${esc(c.cite)} <a href="${c.url}" target="_blank" rel="noopener">Read the case</a></p>`;
 }
 function select(name) {
+  $('info').dataset.pin = name;
   if (name === 'Mass') {
-    const e = medCond(); if (!e) return;
+    const e = condEntry(); if (!e) return;
     $('info').innerHTML = notesHTML(e, massLine()) + caseHTML() + '<p class="hint" style="margin-top:8px">The 3D mass is simulated for teaching; its shape and size are not from a scan.</p>';
     return;
   }
   const p = parts.get(name); if (!p) return;
   selected = name; if (!S.sliced) applyCondition();
-  const e = medPart(name);
+  const e = partEntry(name);
   $('info').innerHTML = e ? notesHTML(e) : `<h2>${esc(p.mesh.userData.label || name)}</h2><p>${esc(p.mesh.userData.function || '')}</p>`;
 }
 function hoverHTML(name) {
   if (name === 'Mass') {
-    const e = medCond(), m = measure(); if (!e) return '';
+    const e = condEntry(), m = measure(); if (!e) return '';
     return `<h3>${esc(e.title)} <span style="font-weight:400;color:var(--muted)">(simulated)</span></h3>` +
       (m ? `<div class="m">${fmt(m.best.d)}${m.count > 1 ? ` · ${m.count} ${S.cond.includes('stone') ? 'stones' : 'masses'}` : ''}</div>` : '') +
       list(e.key.slice(0, 3)) + (CASES[`${S.organ}/${S.cond}`] ? `<div class="k"><b>Case study:</b> ${esc(CASES[`${S.organ}/${S.cond}`].points[0])}</div>` : '') +
       '<div class="k">Click for full notes, staging and the case study.</div>';
   }
-  const e = medPart(name), p = parts.get(name);
+  const e = partEntry(name), p = parts.get(name);
   if (!e) return `<h3>${esc(p?.mesh.userData.label || name)}</h3>`;
   return `<h3>${esc(e.title)}</h3><p class="s">${esc(e.sub)}</p>${list(e.key.slice(0, 3))}<div class="k">Click to pin full notes.</div>`;
 }
@@ -1226,6 +1250,16 @@ $('play').onclick = () => {
   };
   playing = requestAnimationFrame(step);
 };
+function setLevel(l) {
+  S.level = l; try { localStorage.setItem('nl-level', l); } catch {}
+  $('lvSimple').classList.toggle('on', l === 'simple'); $('lvMed').classList.toggle('on', l === 'med');
+  hovered = null;
+  const pinnedMass = $('info').dataset.pin;
+  if (pinnedMass) select(pinnedMass);
+}
+$('lvSimple').onclick = () => setLevel('simple');
+$('lvMed').onclick = () => setLevel('med');
+setLevel(S.level);
 const setLayout = l => { S.layout = l; S.focus = -1; $('lTray').classList.toggle('on', l === 'tray'); $('lRow').classList.toggle('on', l === 'row'); layoutSlices(); syncSlices(); frameSliced(); };
 $('lTray').onclick = () => setLayout('tray');
 $('lRow').onclick = () => setLayout('row');
@@ -1244,9 +1278,14 @@ const brainFailed = () => {
     f.arrayBuffer().then(buf => loader.parse(buf, '', g => setupBrain(g.scene)));
   };
 };
-const startOrgan = () => ORGANS[location.hash.slice(1)] ? location.hash.slice(1) : 'brain';
-selectOrgan(startOrgan());
-addEventListener('hashchange', () => { const k = startOrgan(); if (k !== S.organ) { stopPlay(); selectOrgan(k); } });
+// Links can open an organ (#kidney) or an organ and condition (#brain/glioma, used by the Scan Lab)
+const fromHash = () => { const [o, c] = location.hash.slice(1).split('/'); const k = ORGANS[o] ? o : 'brain'; return [k, c && ORGANS[k].conditions[c] ? c : null]; };
+{ const [k, c] = fromHash(); if (c) S.cond = c; selectOrgan(k, !!c); }
+addEventListener('hashchange', () => {
+  const [k, c] = fromHash();
+  if (k !== S.organ) { stopPlay(); if (c) S.cond = c; selectOrgan(k, !!c); }
+  else if (c && c !== S.cond) { stopPlay(); setCondition(c); }
+});
 loader.load('brain.glb', g => setupBrain(g.scene), undefined,
   () => loader.load('brain.json', g => setupBrain(g.scene), undefined, brainFailed));
 

@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scan Lab · NeuroLens</title>
+<meta name="claude:search" content="NeuroLens Scan Lab: open an MRI or CT scan (DICOM folder, NIfTI file, a stack of images, a single photo or a link) and watch it rebuilt slice by slice into axial, coronal and sagittal views and a 3D volume. A learning detector trained on the Kaggle brain tumour MRI dataset guesses glioma, meningioma, pituitary tumour or no tumour and shows a heat map of where it looked. Runs in the browser; for learning only, not diagnosis.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&display=swap" rel="stylesheet">
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+<script src="vendor/dicomParser.min.js"></script>
+<style>
+  :root { color-scheme: light; --ink:#24304a; --soft:#5d6880; --bg:#f4f6fb; --card:#fff; --line:#e3e7f0; --sun:#ffd84a; --pop:#ef5a44; --accent:#2f7d8c; --tint:#e0f3f5; }
+  * { box-sizing:border-box; min-width:0; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 Nunito, system-ui, -apple-system, "Segoe UI", sans-serif; overflow-x:clip; }
+  a { color:inherit; }
+  button, select, input { font:inherit; color:inherit; }
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+  .top { max-width:1280px; margin:0 auto; padding:16px 20px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .logo { font-weight:900; font-size:22px; text-decoration:none; display:flex; align-items:center; gap:8px; }
+  .logo b { color:var(--pop); }
+  .logo .dot { width:28px; height:28px; border-radius:9px; background:var(--ink); display:grid; place-items:center; }
+  .top nav { margin-left:auto; display:flex; gap:4px; align-items:center; flex-wrap:wrap; }
+  .top nav a { font-weight:700; color:var(--soft); text-decoration:none; padding:8px 12px; border-radius:10px; }
+  .top nav a:hover, .top nav a:focus-visible { background:#fff; color:var(--ink); outline:none; }
+  .seg { display:inline-flex; background:#fff; border:2px solid var(--line); border-radius:12px; padding:3px; gap:3px; }
+  .seg button { border:0; background:none; padding:5px 11px; border-radius:9px; font-weight:800; font-size:13.5px; color:var(--soft); cursor:pointer; }
+  .seg button.on { background:var(--accent); color:#fff; }
+  .hero { max-width:1280px; margin:0 auto; padding:6px 20px 0; }
+  .hero h1 { font-size:clamp(30px, 4.4vw, 46px); line-height:1.05; margin:0 0 8px; font-weight:900; letter-spacing:-.02em; }
+  .hero h1 span { background:linear-gradient(transparent 62%, var(--sun) 62%); }
+  .hero p { margin:0; color:var(--soft); max-width:70ch; font-size:17px; }
+  .warn { max-width:1280px; margin:14px auto 0; padding:0 20px; }
+  .warn div { background:#fff7d6; border:2px solid #f1dc87; border-radius:16px; padding:10px 14px; font-size:14.5px; }
+  .lab { max-width:1280px; margin:16px auto 0; padding:0 20px; display:grid; grid-template-columns:minmax(300px, 380px) 1fr; gap:16px; align-items:start; }
+  @media (max-width:900px) { .lab { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:2px solid var(--line); border-radius:20px; padding:16px; }
+  .card + .card { margin-top:14px; }
+  .card h2 { margin:0 0 8px; font-size:19px; font-weight:900; display:flex; align-items:center; gap:8px; }
+  .card h2 .n { width:26px; height:26px; border-radius:50%; background:var(--accent); color:#fff; display:grid; place-items:center; font-size:14px; flex:none; }
+  .drop { border:2.5px dashed #b9c6d8; border-radius:16px; padding:16px 12px; text-align:center; background:#f8fafd; transition:background .15s, border-color .15s; }
+  .drop.over { background:var(--tint); border-color:var(--accent); }
+  .drop p { margin:0 0 10px; color:var(--soft); font-size:14.5px; }
+  .btn { display:inline-flex; align-items:center; gap:6px; border:2px solid var(--line); background:#fff; border-radius:12px; padding:7px 12px; font-weight:800; font-size:14px; cursor:pointer; text-decoration:none; }
+  .btn:hover, .btn:focus-visible { border-color:var(--accent); outline:none; }
+  .btn.main { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:center; }
+  .url { display:flex; gap:6px; margin-top:10px; }
+  .url input { flex:1; border:2px solid var(--line); border-radius:12px; padding:7px 10px; font-size:14px; }
+  label.f { display:block; font-weight:800; font-size:14px; margin:12px 0 4px; }
+  select { width:100%; border:2px solid var(--line); border-radius:12px; padding:7px 10px; background:#fff; font-size:14.5px; }
+  .small { font-size:13.5px; color:var(--soft); }
+  details { margin-top:10px; font-size:14px; }
+  details summary { cursor:pointer; font-weight:800; color:var(--accent); }
+  details ul { margin:6px 0 0; padding-left:18px; }
+  .samples { margin-top:10px; }
+  .samples .row { justify-content:flex-start; }
+  .samples .btn { font-size:12.5px; padding:4px 9px; }
+  /* detector */
+  .det-state { font-size:14.5px; padding:10px 12px; border-radius:12px; background:#f1f4f9; }
+  .det-state.ok { background:#e6f6ea; }
+  .det-state.bad { background:#fdeceb; }
+  .bars { margin-top:12px; display:grid; gap:7px; }
+  .bar { display:grid; grid-template-columns:118px 1fr 46px; gap:8px; align-items:center; font-size:14px; font-weight:700; }
+  .bar .t { height:12px; border-radius:6px; background:#eef1f6; overflow:hidden; }
+  .bar .t i { display:block; height:100%; border-radius:6px; background:var(--c, var(--accent)); width:0; transition:width .5s ease; }
+  .bar.lead { color:var(--ink); }
+  .bar:not(.lead) { color:var(--soft); }
+  .verdict { margin-top:12px; font-size:15px; }
+  .verdict .big { font-size:20px; font-weight:900; }
+  .note { margin-top:10px; font-size:13.5px; background:#fff7d6; border-radius:10px; padding:8px 10px; }
+  #chartWrap { margin-top:12px; }
+  #chart { width:100%; height:90px; display:block; cursor:pointer; background:#f8fafd; border-radius:10px; }
+  /* viewer */
+  .viewer { background:#1f242b; border-radius:22px; padding:14px; color:#e8edf5; }
+  .status { display:flex; align-items:center; gap:10px; font-size:14.5px; min-height:30px; flex-wrap:wrap; }
+  .status b { color:#fff; }
+  .prog { flex:1 1 140px; height:8px; background:#39414d; border-radius:4px; overflow:hidden; }
+  .prog i { display:block; height:100%; width:0; background:var(--sun); transition:width .1s linear; }
+  .views { display:grid; grid-template-columns:3fr 2fr; gap:12px; margin-top:10px; }
+  @media (max-width:640px) { .views { grid-template-columns:1fr; } }
+  .pane { position:relative; background:#000; border-radius:14px; overflow:hidden; display:flex; align-items:center; justify-content:center; }
+  .pane canvas { display:block; max-width:100%; max-height:100%; image-rendering:auto; }
+  .pane .lbl { position:absolute; left:8px; top:6px; font-size:12.5px; font-weight:800; background:rgba(0,0,0,.55); padding:2px 8px; border-radius:8px; pointer-events:none; }
+  .pane .ori { position:absolute; font-size:11.5px; font-weight:800; color:#ffd84a; opacity:.8; pointer-events:none; }
+  #axPane { aspect-ratio:1; }
+  .side { display:grid; gap:12px; grid-template-rows:1fr 1fr; }
+  .side .pane { aspect-ratio:1.25; }
+  #volPane { aspect-ratio:16/9; margin-top:12px; cursor:grab; }
+  #volPane canvas { width:100% !important; height:100% !important; max-width:none; max-height:none; }
+  .controls { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; margin-top:10px; font-size:14px; }
+  .controls label { display:flex; align-items:center; gap:6px; }
+  .controls input[type=range] { width:150px; accent-color:var(--sun); }
+  .controls select { width:auto; background:#2b323c; color:#e8edf5; border-color:#3c4552; padding:4px 8px; font-size:13.5px; }
+  .vbtn { border:2px solid #3c4552; background:#2b323c; color:#e8edf5; border-radius:10px; padding:5px 10px; font-weight:800; font-size:13.5px; cursor:pointer; }
+  .vbtn:hover, .vbtn:focus-visible { border-color:var(--sun); outline:none; }
+  .vbtn.on { background:var(--sun); color:#24304a; border-color:var(--sun); }
+  .empty { text-align:center; padding:40px 20px; color:#aab4c3; }
+  .empty b { color:#fff; font-size:18px; display:block; margin-bottom:6px; }
+  .hidden { display:none !important; }
+  .msg { margin-top:10px; font-size:14px; background:#2b323c; border-radius:12px; padding:9px 12px; }
+  .msg.err { background:#5a2a28; }
+  .explain { max-width:1280px; margin:18px auto 0; padding:0 20px; display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap:14px; }
+  .explain .card h3 { margin:0 0 6px; font-size:17px; font-weight:900; }
+  .explain .card p, .explain .card li { font-size:14.5px; color:var(--soft); margin:0; }
+  .explain .card ul { margin:0; padding-left:18px; }
+  footer { max-width:1280px; margin:30px auto 0; padding:20px 20px 30px; color:var(--soft); font-size:14px; display:flex; flex-wrap:wrap; gap:8px 18px; justify-content:space-between; }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="index.html"><span class="dot"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="#fff" stroke-width="2"/><circle cx="8" cy="8" r="2" fill="#ffd84a"/></svg></span><span>Neuro<b>Lens</b></span></a>
+  <nav>
+    <a href="index.html">All organs</a>
+    <a href="explore.html#brain">3D brain</a>
+    <div class="seg" role="group" aria-label="Reading level"><button id="lvSimple">Simple</button><button id="lvMed">Med student</button></div>
+  </nav>
+</header>
+
+<section class="hero">
+  <h1>Scan Lab: <span>rebuild a scan, slice by slice.</span></h1>
+  <p>Open an MRI or CT scan and watch it put back together into a 3D view. For brain MRI, a small learning model trained on about 7,000 brain MRI images guesses which kind of tumour it might show, and highlights where it looked.</p>
+</section>
+<div class="warn"><div><b>Just for learning, not for diagnosis.</b> This is a student project. It can be wrong, it was trained on one public dataset, and it has never been checked for use with patients. Only a radiologist or doctor can read a real scan. Your file stays on your device: nothing is uploaded.</div></div>
+
+<main class="lab">
+  <aside>
+    <section class="card">
+      <h2><span class="n">1</span>Add a scan</h2>
+      <div class="drop" id="drop">
+        <p>Drop a scan here, or choose one:<br><span class="small">DICOM files or folder (.dcm), NIfTI (.nii, .nii.gz), several images in order, or one photo (JPG/PNG)</span></p>
+        <div class="row">
+          <button class="btn main" id="pickFiles">Choose files</button>
+          <button class="btn" id="pickFolder">Choose a folder</button>
+          <button class="btn" id="demo">Practice head</button>
+        </div>
+        <input type="file" id="files" multiple hidden>
+        <input type="file" id="folder" webkitdirectory multiple hidden>
+      </div>
+      <div class="url"><input id="url" type="url" placeholder="…or paste a link to a scan file" aria-label="Link to a scan file"><button class="btn" id="urlGo">Open</button></div>
+      <div class="samples hidden" id="samples"><div class="small">Try a test image from the dataset:</div><div class="row" id="sampleRow"></div></div>
+      <label class="f" for="kind">What kind of scan is it?</label>
+      <select id="kind">
+        <option value="auto">Work it out for me</option>
+        <option value="mri">Brain MRI</option>
+        <option value="ct">CT scan</option>
+        <option value="other">MRI of another body part, or not sure</option>
+      </select>
+      <details>
+        <summary>Tips for good results</summary>
+        <ul>
+          <li>A full series (a DICOM folder or a .nii file) gives the full 3D rebuild. One photo is just one slice, so it can't be rebuilt into 3D.</li>
+          <li>Taking a photo of a film? Crop it to a single brain image first, hold the phone straight, and avoid glare.</li>
+          <li>Hospital CDs usually have a <b>DICOM</b> folder: choose that folder.</li>
+          <li>Links only work if the site that hosts the file allows other sites to read it. If a link fails, download the file and choose it instead.</li>
+        </ul>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2><span class="n">2</span>What might it be?</h2>
+      <div class="det-state" id="detState">Checking for the detector…</div>
+      <div id="result" class="hidden">
+        <div class="bars" id="bars"></div>
+        <div class="verdict" id="verdict"></div>
+        <div id="chartWrap" class="hidden"><div class="small" id="chartLbl">Each bar is one slice the detector looked at (taller = more likely a tumour). Click a bar to jump to it.</div><canvas id="chart" width="600" height="90"></canvas></div>
+      </div>
+      <details>
+        <summary>What can and can't it do?</summary>
+        <ul id="canDo"></ul>
+      </details>
+    </section>
+  </aside>
+
+  <section class="viewer" aria-label="Scan viewer">
+    <div class="status"><span id="status"><b>No scan yet.</b> Add one on the left, or try the practice head.</span><div class="prog" id="prog"><i></i></div></div>
+    <div id="empty" class="empty"><b>Your rebuilt scan will appear here</b>Top-down slices on the left, front and side views on the right, and a 3D view underneath.</div>
+    <div id="viewWrap" class="hidden">
+      <div class="views">
+        <div class="pane" id="axPane"><canvas id="ax"></canvas><span class="lbl" id="axLbl">Axial (from above)</span></div>
+        <div class="side">
+          <div class="pane" id="coPane"><canvas id="co"></canvas><span class="lbl">Coronal (from the front)</span></div>
+          <div class="pane" id="saPane"><canvas id="sa"></canvas><span class="lbl">Sagittal (from the side)</span></div>
+        </div>
+      </div>
+      <div class="controls">
+        <label>Slice <input type="range" id="zs" min="0" max="0" value="0"> <span id="zLbl">1 / 1</span></label>
+        <button class="vbtn" id="replay">▶ Rebuild again</button>
+        <button class="vbtn on" id="camBtn" title="Show where the detector looked">Heat map</button>
+        <label>Contrast <select id="win"><option value="auto">Auto</option></select></label>
+      </div>
+      <div class="pane" id="volPane"><span class="lbl" id="volLbl">3D view · drag to turn, scroll to zoom</span></div>
+      <div class="controls" id="volCtl">
+        <label>Style <select id="vStyle"><option value="1">Surface</option><option value="0">Brightest points (MIP)</option></select></label>
+        <label>Surface level <input type="range" id="vThr" min="0.02" max="0.9" step="0.01" value="0.25"></label>
+        <label><input type="checkbox" id="vCut" checked> Cut open at current slice</label>
+      </div>
+      <div id="msgs"></div>
+    </div>
+  </section>
+</main>
+
+<section class="explain">
+  <div class="card"><h3>1 · Rebuilding</h3><p id="ex1"></p></div>
+  <div class="card"><h3>2 · The three views</h3><p id="ex2"></p></div>
+  <div class="card"><h3>3 · The detector</h3><p id="ex3"></p></div>
+  <div class="card"><h3>4 · The heat map</h3><p id="ex4"></p></div>
+</section>
+
+<footer><span>NeuroLens Scan Lab · a student project. Detector trained on the <a href="https://www.kaggle.com/datasets/masoudnickparvar/brain-tumor-mri-dataset" target="_blank" rel="noopener">Brain Tumor MRI Dataset</a> (Nickparvar, Kaggle).</span><span><a href="index.html">Home</a> · <a href="https://github.com/itsmeJesss/neurolens">Code on GitHub</a></span></footer>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { VolumeRenderShader1 } from 'three/addons/shaders/VolumeShader.js';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const frame = () => new Promise(r => requestAnimationFrame(() => r()));
+
+// ------------------------------------ reading level ------------------------------------
+let LEVEL = (() => { try { return localStorage.getItem('nl-level') || 'simple'; } catch { return 'simple'; } })();
+const TXT = {
+  simple: {
+    ex1: 'A scanner takes a stack of thin picture "slices" through the body, like slicing a loaf of bread. The lab reads them in order and stacks them back up, one at a time, so you can watch the 3D shape appear.',
+    ex2: 'Axial is looking down from the top of the head. Coronal is looking from the front, and sagittal from the side. Click on any view to move the others to that spot.',
+    ex3: 'A small computer program looked at thousands of labelled brain MRI pictures and learned patterns for three common tumour types and for "no tumour". It looks at a few slices and gives its best guess, with how sure it is.',
+    ex4: 'The coloured glow shows which part of the picture mattered most for its guess. Red means "this mattered a lot". It is a rough hint, not an outline of a tumour.',
+    can: ['It can rebuild DICOM folders, NIfTI files and image stacks into 3D, and show a single photo as one slice.',
+          'It was only trained on brain MRI, so it does not guess for CT scans or other body parts.',
+          'It only knows 4 answers: glioma, meningioma, pituitary tumour or no tumour. Anything else (a stroke, an infection, another tumour type) it can get badly wrong.',
+          'Never use it to make health decisions. A doctor needs to read real scans.'],
+  },
+  med: {
+    ex1: 'Slices are read in acquisition order (DICOM: sorted by ImagePositionPatient along the slice normal, else InstanceNumber; NIfTI: voxel order), rescaled (slope/intercept), windowed to 8-bit, and filled into a 3D texture one slice at a time.',
+    ex2: 'Multiplanar reformats (MPR) are taken straight from the voxel grid, with aspect set from pixel spacing and slice spacing. Orientation labels assume a standard axial acquisition; oblique series are shown as stored.',
+    ex3: 'A CNN (EfficientNet-B0 / ResNet18 fine-tuned from ImageNet) classifies 2D slices into the 4 dataset classes. For volumes, up to 16 brain-containing axial slices are scored and the 3 with the highest tumour probability (1 − p[no tumour]) are averaged. Train/test duplicates were removed before reporting accuracy.',
+    ex4: 'Class activation map (CAM): the final convolutional feature maps weighted by the classifier weights for the predicted class (Zhou et al., CVPR 2016), upsampled from 7×7. Low resolution; shows evidence used by the model, not lesion boundaries.',
+    can: ['Inputs: uncompressed DICOM (single- or multi-frame), NIfTI-1, PNG/JPG stacks, single images. Compressed transfer syntaxes (JPEG/JPEG 2000) are not decoded.',
+          'Domain: 2D brain MRI (mixed T1/T1-contrast/T2 and planes, as in the Kaggle set). No CT, no other organs; out-of-distribution inputs give confident nonsense.',
+          'Classes are closed-set (glioma, meningioma, pituitary, no tumour): metastases, abscess, infarct, demyelination and so on are forced into one of these.',
+          'Not validated, not a medical device, no calibration on external data. Educational demonstration of preprocessing, MPR, CNN inference and CAM only.'],
+  },
+};
+const CLASS_INFO = {
+  glioma:     { name: 'Glioma', c: '#7a5ab8', cond: 'glioma',
+                simple: 'a tumour that grows from the brain\'s own support cells', med: 'diffuse glioma (WHO CNS5: astrocytoma, oligodendroglioma, glioblastoma)' },
+  meningioma: { name: 'Meningioma', c: '#2f8fa3', cond: 'meningioma',
+                simple: 'a usually slow, non-cancer growth from the brain\'s covering', med: 'extra-axial dural-based tumour, most WHO grade 1' },
+  pituitary:  { name: 'Pituitary tumour', c: '#d08a2c', cond: 'pituitary',
+                simple: 'a usually harmless growth in the small hormone gland under the brain', med: 'pituitary adenoma (PitNET) of the sella / suprasellar region' },
+  notumor:    { name: 'No tumour', c: '#3c9a5f', cond: 'notumor',
+                simple: 'no tumour seen in the slices it looked at', med: 'no tumour class (normal brain MRI in the training data)' },
+};
+const cinfo = k => CLASS_INFO[k] || { name: k, c: '#888', simple: k, med: k, cond: null };
+
+function setLevel(l) {
+  LEVEL = l; try { localStorage.setItem('nl-level', l); } catch {}
+  $('lvSimple').classList.toggle('on', l === 'simple'); $('lvMed').classList.toggle('on', l === 'med');
+  const t = TXT[l];
+  for (const k of ['ex1', 'ex2', 'ex3', 'ex4']) $(k).textContent = t[k];
+  $('canDo').innerHTML = t.can.map(x => `<li>${esc(x)}</li>`).join('');
+  if (lastResult) showResult(lastResult);
+}
+$('lvSimple').onclick = () => setLevel('simple');
+$('lvMed').onclick = () => setLevel('med');
+
+// ------------------------------------ status helpers -----------------------------------
+const status = (html, p = null) => { $('status').innerHTML = html; $('prog').firstElementChild.style.width = p == null ? '0' : `${Math.round(p * 100)}%`; };
+function msg(text, err = false) { const d = document.createElement('div'); d.className = 'msg' + (err ? ' err' : ''); d.textContent = text; $('msgs').appendChild(d); }
+const clearMsgs = () => { $('msgs').innerHTML = ''; };
+
+// ======================================= LOADING =======================================
+// A volume: nx × ny × nz voxels (x fastest), spacing in mm, raw values (f32) and 8-bit display (u8).
+// Row 0 of every slice is the top of the picture (anterior for a standard axial scan); z grows upward (superior).
+const MAX_VOX = 24e6;
+
+const isGz = u8 => u8[0] === 0x1f && u8[1] === 0x8b;
+async function gunzip(buf) {
+  const ds = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return await new Response(ds).arrayBuffer();
+}
+
+// ---------- NIfTI-1 ----------
+async function readNifti(buf, name) {
+  let u8 = new Uint8Array(buf);
+  if (isGz(u8)) { status(`<b>Unzipping</b> ${esc(name)}…`); buf = await gunzip(buf); u8 = new Uint8Array(buf); }
+  const dv = new DataView(buf);
+  let le = true;
+  if (dv.getInt32(0, true) !== 348) {
+    if (dv.getInt32(0, false) === 348) le = false;
+    else if (dv.getInt32(0, true) === 540 || dv.getInt32(0, false) === 540) throw new Error('This is a NIfTI-2 file, which this lab cannot read yet. Save it as NIfTI-1 (.nii) and try again.');
+    else throw new Error('This does not look like a NIfTI file.');
+  }
+  const dim = [...Array(8)].map((_, i) => dv.getInt16(40 + 2 * i, le));
+  const dtype = dv.getInt16(70, le), pix = [...Array(8)].map((_, i) => dv.getFloat32(76 + 4 * i, le));
+  const off = Math.round(dv.getFloat32(108, le)) || 352;
+  let slope = dv.getFloat32(112, le), inter = dv.getFloat32(116, le);
+  if (!slope || !isFinite(slope)) { slope = 1; inter = 0; }
+  if (!isFinite(inter)) inter = 0;
+  const nx = dim[1], ny = Math.max(1, dim[2]), nz = dim[0] >= 3 ? Math.max(1, dim[3]) : 1;
+  const T = { 2: [Uint8Array, 1], 4: [Int16Array, 2], 8: [Int32Array, 4], 16: [Float32Array, 4], 64: [Float64Array, 8],
+              256: [Int8Array, 1], 512: [Uint16Array, 2], 768: [Uint32Array, 4] }[dtype];
+  if (!T) throw new Error(`NIfTI data type ${dtype} is not supported (RGB or complex images).`);
+  const [Arr, bpv] = T, n = nx * ny * nz;
+  if (off + n * bpv > buf.byteLength) throw new Error('The NIfTI file seems to be cut short.');
+  let src;
+  if (le) src = new Arr(buf.slice(off, off + n * bpv));
+  else {                                            // big-endian: read value by value
+    src = new Float64Array(n);
+    const get = { 1: (o) => Arr === Int8Array ? dv.getInt8(o) : dv.getUint8(o), 2: (o) => Arr === Int16Array ? dv.getInt16(o) : dv.getUint16(o),
+                  4: (o) => Arr === Float32Array ? dv.getFloat32(o) : Arr === Int32Array ? dv.getInt32(o) : dv.getUint32(o), 8: (o) => dv.getFloat64(o) }[bpv];
+    for (let i = 0; i < n; i++) src[i] = get.call(null, off + i * bpv, false);
+  }
+  const notes = [];
+  if (dim[0] > 3 && dim[4] > 1) notes.push(`This file holds ${dim[4]} volumes; showing the first one.`);
+  // downsample if huge, and flip rows so anterior (high y) is at the top
+  const st = strides(nx, ny, nz);
+  const ox = Math.ceil(nx / st[0]), oy = Math.ceil(ny / st[1]), oz = Math.ceil(nz / st[2]);
+  const f32 = new Float32Array(ox * oy * oz);
+  for (let z = 0; z < oz; z++) for (let y = 0; y < oy; y++) {
+    const sy = ny - 1 - Math.min(ny - 1, y * st[1]), base = (z * st[2]) * nx * ny + sy * nx, o = (z * oy + y) * ox;
+    for (let x = 0; x < ox; x++) f32[o + x] = src[base + x * st[0]] * slope + inter;
+  }
+  const sx = Math.abs(pix[1]) || 1, sy = Math.abs(pix[2]) || 1, sz = Math.abs(pix[3]) || 1;
+  const hu = minOf(f32) < -500;
+  return { nx: ox, ny: oy, nz: oz, sx: sx * st[0], sy: sy * st[1], sz: sz * st[2], f32, modality: hu ? 'CT' : 'MR', hu, name, notes };
+}
+const minOf = a => { let m = Infinity; for (let i = 0; i < a.length; i += 7) if (a[i] < m) m = a[i]; return m; };
+function strides(nx, ny, nz) {
+  const st = [1, 1, 1];
+  while ((nx / st[0]) * (ny / st[1]) * (nz / st[2]) > MAX_VOX || nx / st[0] > 512 || ny / st[1] > 512) { st[0]++; st[1]++; }
+  while (nz / st[2] > 512) st[2]++;
+  return st;
+}
+
+// ---------- DICOM ----------
+const RAW_TS = ['1.2.840.10008.1.2', '1.2.840.10008.1.2.1', '1.2.840.10008.1.2.2', '1.2.840.10008.1.2.1.99'];
+function parseDicomFile(buf) {
+  const ds = dicomParser.parseDicom(new Uint8Array(buf));
+  const pe = ds.elements.x7fe00010;
+  if (!pe) return null;                              // DICOMDIR, structured report, etc.
+  const ts = ds.string('x00020010') || '1.2.840.10008.1.2';
+  const num = (t, i = 0) => { const s = ds.string(t); if (!s) return null; const v = parseFloat(s.split('\\')[i]); return isFinite(v) ? v : null; };
+  const vec = t => { const s = ds.string(t); return s ? s.split('\\').map(Number) : null; };
+  return {
+    ds, pe, ts, compressed: !RAW_TS.includes(ts.trim()),
+    rows: ds.uint16('x00280010'), cols: ds.uint16('x00280011'), bits: ds.uint16('x00280100') || 16,
+    signed: ds.uint16('x00280103') === 1, spp: ds.uint16('x00280002') || 1, photo: (ds.string('x00280004') || 'MONOCHROME2').trim(),
+    frames: parseInt(ds.string('x00280008') || '1', 10) || 1,
+    slope: num('x00281053') ?? 1, inter: num('x00281052') ?? 0, modality: (ds.string('x00080060') || '').trim().toUpperCase(),
+    pos: vec('x00200032'), ori: vec('x00200037'), ps: vec('x00280030'), thick: num('x00180050'), spacing: num('x00180088'),
+    inst: parseInt(ds.string('x00200013') || '0', 10), series: ds.string('x0020000e') || 'one', desc: ds.string('x0008103e') || '',
+    bigEndian: ts.trim() === '1.2.840.10008.1.2.2', buf,
+  };
+}
+function dicomFramePixels(d, frameIdx) {
+  const n = d.rows * d.cols, bpp = d.bits / 8, fsize = n * bpp * d.spp;
+  const start = d.pe.dataOffset + frameIdx * fsize;
+  const raw = d.buf.slice(start, start + fsize);
+  let px;
+  if (d.bits === 8) px = new Uint8Array(raw);
+  else if (d.bits === 16) {
+    if (d.bigEndian) { const dv = new DataView(raw); px = new Float32Array(n * d.spp); for (let i = 0; i < px.length; i++) px[i] = d.signed ? dv.getInt16(2 * i) : dv.getUint16(2 * i); }
+    else px = d.signed ? new Int16Array(raw) : new Uint16Array(raw);
+  } else if (d.bits === 32) px = d.signed ? new Int32Array(raw) : new Uint32Array(raw);
+  else throw new Error(`${d.bits}-bit DICOM pixels are not supported.`);
+  const out = new Float32Array(n);
+  if (d.spp === 3) for (let i = 0; i < n; i++) out[i] = 0.299 * px[3 * i] + 0.587 * px[3 * i + 1] + 0.114 * px[3 * i + 2];
+  else for (let i = 0; i < n; i++) out[i] = px[i] * d.slope + d.inter;
+  if (d.photo === 'MONOCHROME1') { let mx = -Infinity; for (const v of out) if (v > mx) mx = v; for (let i = 0; i < n; i++) out[i] = mx - out[i]; }
+  return out;
+}
+async function readDicomSeries(files) {
+  const parsed = [], notes = [];
+  let compressed = 0, skipped = 0;
+  for (let i = 0; i < files.length; i++) {
+    if (i % 4 === 0) { status(`<b>Reading</b> file ${i + 1} of ${files.length}…`, i / files.length * 0.5); await frame(); }
+    try {
+      const d = parseDicomFile(await files[i].arrayBuffer());
+      if (!d) { skipped++; continue; }
+      if (d.compressed) { compressed++; continue; }
+      parsed.push(d);
+    } catch { skipped++; }
+  }
+  if (!parsed.length) {
+    if (compressed) throw new Error(`These ${compressed} DICOM files use compressed images (transfer syntax JPEG / JPEG 2000), which this lab cannot decode yet. Free tools such as 3D Slicer or dcm2niix can convert the series to NIfTI (.nii.gz): open that instead.`);
+    throw new Error('No readable DICOM images were found in these files.');
+  }
+  if (compressed) notes.push(`${compressed} compressed DICOM file(s) were skipped.`);
+  // keep the biggest series with the most common image size
+  const bySeries = new Map();
+  for (const d of parsed) { const k = d.series + '|' + d.rows + 'x' + d.cols; if (!bySeries.has(k)) bySeries.set(k, []); bySeries.get(k).push(d); }
+  const groups = [...bySeries.values()].sort((a, b) => b.reduce((s, d) => s + d.frames, 0) - a.reduce((s, d) => s + d.frames, 0));
+  const g = groups[0];
+  if (groups.length > 1) notes.push(`Found ${groups.length} series; showing the largest (${g[0].desc || 'unnamed'}, ${g.reduce((s, d) => s + d.frames, 0)} images).`);
+  // sort along the slice normal (or by instance number)
+  const o = g[0].ori;
+  if (o && o.length === 6 && g.every(d => d.pos)) {
+    const nrm = [o[1] * o[5] - o[2] * o[4], o[2] * o[3] - o[0] * o[5], o[0] * o[4] - o[1] * o[3]];
+    for (const d of g) d.key = d.pos[0] * nrm[0] + d.pos[1] * nrm[1] + d.pos[2] * nrm[2];
+    // axial: superior = larger z; keep ascending so slice 0 is the lowest
+    const axial = Math.abs(nrm[2]) > 0.8;
+    g.sort((a, b) => axial && nrm[2] < 0 ? b.key - a.key : a.key - b.key);
+  } else g.sort((a, b) => a.inst - b.inst);
+  const slices = [];
+  for (const d of g) for (let f = 0; f < d.frames; f++) slices.push([d, f]);
+  const d0 = g[0], NX = d0.cols, NY = d0.rows, NZ = slices.length;
+  const st = strides(NX, NY, NZ), nx = Math.ceil(NX / st[0]), ny = Math.ceil(NY / st[1]), nz = Math.ceil(NZ / st[2]);
+  const f32 = new Float32Array(nx * ny * nz);
+  for (let z = 0; z < nz; z++) {
+    if (z % 4 === 0) { status(`<b>Rebuilding</b> slice ${z + 1} of ${nz}…`, 0.5 + z / nz * 0.5); await frame(); }
+    const [d, f] = slices[z * st[2]], px = dicomFramePixels(d, f);
+    for (let y = 0; y < ny; y++) { const so = y * st[1] * NX, oo = (z * ny + y) * nx; for (let x = 0; x < nx; x++) f32[oo + x] = px[so + x * st[0]]; }
+  }
+  let sz = null;
+  if (g.length > 1 && g[0].key != null) { const ks = g.map(d => d.key).sort((a, b) => a - b), df = []; for (let i = 1; i < ks.length; i++) df.push(ks[i] - ks[i - 1]); df.sort((a, b) => a - b); sz = df[df.length >> 1]; }
+  sz = sz || d0.spacing || d0.thick || 1;
+  const ps = d0.ps || [1, 1];
+  const modality = d0.modality || 'OT';
+  if (!['MR', 'CT'].includes(modality)) notes.push(`DICOM says this is a "${modality}" image, not MRI or CT.`);
+  return { nx, ny, nz, sx: (ps[1] || 1) * st[0], sy: (ps[0] || 1) * st[1], sz: sz * st[2], f32, modality, hu: modality === 'CT', name: d0.desc || files[0].name, notes, dicom: true };
+}
+
+// ---------- ordinary images (one photo or a stack) ----------
+async function readImages(files) {
+  files = [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  let W, H, f32, colour = 0;
+  const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+  for (let i = 0; i < files.length; i++) {
+    if (i % 3 === 0) { status(`<b>Reading</b> image ${i + 1} of ${files.length}…`, i / files.length); await frame(); }
+    const bmp = await createImageBitmap(files[i]);
+    if (!W) {
+      const s = Math.min(1, 512 / Math.max(bmp.width, bmp.height));
+      W = Math.max(1, Math.round(bmp.width * s)); H = Math.max(1, Math.round(bmp.height * s));
+      cv.width = W; cv.height = H; f32 = new Float32Array(W * H * files.length);
+    }
+    cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H); cx.drawImage(bmp, 0, 0, W, H); bmp.close?.();
+    const d = cx.getImageData(0, 0, W, H).data, o = i * W * H;
+    let sat = 0;
+    for (let p = 0, q = 0; p < W * H; p++, q += 4) {
+      const r = d[q], g = d[q + 1], b = d[q + 2];
+      f32[o + p] = 0.299 * r + 0.587 * g + 0.114 * b;
+      sat += Math.max(r, g, b) - Math.min(r, g, b);
+    }
+    colour = Math.max(colour, sat / (W * H));
+  }
+  const nz = files.length, notes = [];
+  if (colour > 18) notes.push('This picture has a lot of colour. MRI and CT images are greyscale, so it may be a photo with other things in it, or a coloured picture. Results will be less reliable.');
+  // stacks are stored top slice first in most exports; keep file order with slice 0 at the bottom
+  return { nx: W, ny: H, nz, sx: 1, sy: 1, sz: 1, f32, modality: 'image', hu: false, name: nz === 1 ? files[0].name : `${nz} images`, notes, colourful: colour > 18, photo: true };
+}
+
+// ---------- practice head (made-up volume, for trying the viewer) ----------
+function practiceHead() {
+  const nx = 128, ny = 150, nz = 110, f32 = new Float32Array(nx * ny * nz);
+  for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+    const X = (x - 64) / 54, Y = (y - 75) / 66, Z = (z - 52) / 52, r = X * X + Y * Y + Z * Z;
+    let v = 0;
+    if (r < 1) v = 160;                                                    // scalp
+    const R2 = (X / .9) ** 2 + (Y / .9) ** 2 + (Z / .9) ** 2;
+    if (R2 < 1) v = 40;                                                    // skull (dark on MRI)
+    const R3 = (X / .84) ** 2 + (Y / .85) ** 2 + (Z / .82) ** 2;
+    if (R3 < 1 && z > 14) {                                                // brain: grey/white pattern
+      const fold = Math.sin(x * .35) * Math.sin(y * .3) * Math.sin(z * .33);
+      v = R3 > .72 ? 120 + 25 * fold : 150 + 20 * fold;
+      if (Math.abs(X) < .025 && Z > .05) v = 30;                            // midline fissure
+      const vent = ((X + .12) / .09) ** 2 + ((Y + .05) / .3) ** 2 + ((Z - .1) / .14) ** 2, vent2 = ((X - .12) / .09) ** 2 + ((Y + .05) / .3) ** 2 + ((Z - .1) / .14) ** 2;
+      if (vent < 1 || vent2 < 1) v = 25;                                   // ventricles
+    }
+    const t = ((x - 86) / 11) ** 2 + ((y - 58) / 12) ** 2 + ((z - 62) / 10) ** 2;
+    if (t < 1) v = t > .55 ? 235 : 90;                                     // ring-like "mass"
+    f32[(z * ny + y) * nx + x] = v + (Math.random() - .5) * 6;
+  }
+  return { nx, ny, nz, sx: 1.4, sy: 1.4, sz: 1.6, f32, modality: 'demo', hu: false, name: 'Practice head (made up)', focus: { x: 86, y: 58, z: 62 }, notes: ['This is a made-up practice head drawn by the computer, not a real scan, so the detector does not run on it. The bright ring on the right is a pretend mass.'] };
+}
+
+// ---------- routing ----------
+const IMG_RE = /\.(png|jpe?g|webp|bmp|gif|avif)$/i;
+async function openFiles(list) {
+  const files = [...list].filter(f => !/^\./.test(f.name) && !/\.(txt|xml|json|html?|pdf|exe|inf|ini|js)$/i.test(f.name) && f.name.toUpperCase() !== 'DICOMDIR');
+  if (!files.length) return;
+  const gen = ++GEN; rebuildToken++; lastResult = null; $('result').classList.add('hidden');
+  clearMsgs();
+  try {
+    const nii = files.find(f => /\.nii(\.gz)?$/i.test(f.name));
+    if (/\.zip$/i.test(files[0].name)) throw new Error('Zip files can\'t be opened directly. Unzip it first, then choose the folder inside.');
+    let vol;
+    if (nii) vol = await readNifti(await nii.arrayBuffer(), nii.name);
+    else if (files.every(f => IMG_RE.test(f.name) || /^image\//.test(f.type))) vol = await readImages(files);
+    else {
+      const head = new Uint8Array(await files[0].slice(0, 352).arrayBuffer());
+      if (isGz(head) || new DataView(head.buffer).getInt32(0, true) === 348) vol = await readNifti(await files[0].arrayBuffer(), files[0].name);
+      else vol = await readDicomSeries(files.filter(f => !IMG_RE.test(f.name)));
+    }
+    if (gen !== GEN) return;
+    await showVolume(vol, gen);
+  } catch (e) {
+    if (gen !== GEN) return;
+    console.error(e);
+    status('<b>Could not open that.</b>'); $('viewWrap').classList.remove('hidden'); $('empty').classList.add('hidden');
+    msg(e.message || String(e), true);
+  }
+}
+async function openURL(u) {
+  u = u.trim(); if (!u) return;
+  const m = u.match(/drive\.google\.com\/file\/d\/([^/]+)/);
+  if (m) u = `https://drive.google.com/uc?export=download&id=${m[1]}`;
+  clearMsgs(); status(`<b>Downloading</b>…`);
+  try {
+    const r = await fetch(u);
+    if (!r.ok) throw new Error(`The server answered ${r.status}.`);
+    const blob = await r.blob();
+    let name = decodeURIComponent(new URL(u, location.href).pathname.split('/').pop() || 'scan');
+    if (!/\.\w+$/.test(name)) name += /image\/png/.test(blob.type) ? '.png' : /image\/jpe?g/.test(blob.type) ? '.jpg' : '';
+    await openFiles([new File([blob], name, { type: blob.type })]);
+  } catch (e) {
+    status('<b>Could not download that link.</b>'); $('viewWrap').classList.remove('hidden'); $('empty').classList.add('hidden');
+    msg(`${e.message && !/Failed to fetch|NetworkError|Load failed/i.test(e.message) ? e.message + ' ' : ''}Many sites (including Google Drive and most hospital portals) don't let other websites read their files, and some hosts block outside downloads altogether. Download the file to your device and choose it with "Choose files" instead.`, true);
+  }
+}
+
+// =================================== DISPLAY ===========================================
+let GEN = 0, V = null, cur = { x: 0, y: 0, z: 0 }, shown = 0, lastResult = null, sliceRes = new Map(), camOn = true;
+const WINDOWS = { soft: ['Soft tissue', 40, 400], brain: ['Brain', 40, 80], bone: ['Bone', 400, 1800], lung: ['Lung', -600, 1500] };
+
+function windowVolume() {
+  const a = V.f32, w = $('win').value;
+  let lo, hi;
+  if (w !== 'auto' && WINDOWS[w]) { const [, L, W] = WINDOWS[w]; lo = L - W / 2; hi = L + W / 2; }
+  else if (V.hu) { lo = -160; hi = 240; }                               // default soft-tissue-ish window for CT
+  else {
+    const step = Math.max(1, Math.floor(a.length / 200000)), s = [];
+    for (let i = 0; i < a.length; i += step) s.push(a[i]);
+    s.sort((p, q) => p - q);
+    lo = s[Math.floor(s.length * .01)]; hi = s[Math.min(s.length - 1, Math.floor(s.length * .995))];
+    if (hi <= lo) hi = lo + 1;
+  }
+  const u8 = V.u8 || (V.u8 = new Uint8Array(a.length)), k = 255 / (hi - lo);
+  for (let i = 0; i < a.length; i++) { const v = (a[i] - lo) * k; u8[i] = v < 0 ? 0 : v > 255 ? 255 : v; }
+}
+
+async function showVolume(vol, gen = ++GEN) {
+  V = vol; sliceRes = new Map(); lastResult = null;
+  $('empty').classList.add('hidden'); $('viewWrap').classList.remove('hidden'); $('result').classList.add('hidden');
+  const winSel = $('win');
+  winSel.innerHTML = '<option value="auto">Auto</option>' + (V.hu ? Object.entries(WINDOWS).map(([k, [n, L, W]]) => `<option value="${k}">${n} (L${L} W${W})</option>`).join('') : '');
+  windowVolume();
+  for (const n of V.notes) msg(n);
+  if (V.nz === 1) msg('One image is one slice, so there is nothing to stack into 3D. Add the whole series (a DICOM folder or .nii file) for a full rebuild.');
+  $('volPane').classList.toggle('hidden', V.nz < 4); $('volCtl').classList.toggle('hidden', V.nz < 4);
+  $('zs').max = V.nz - 1;
+  cur = V.focus ? { ...V.focus } : { x: V.nx >> 1, y: V.ny >> 1, z: V.nz >> 1 };
+  sizePanes();
+  if (V.nz >= 4) setupVolume();
+  await reconstruct();
+  if (gen === GEN) runDetector();
+}
+
+function sizePanes() {
+  const ax = $('ax'), co = $('co'), sa = $('sa');
+  ax.width = V.nx; ax.height = V.ny; co.width = V.nx; co.height = V.nz; sa.width = V.ny; sa.height = V.nz;
+  // physical aspect ratios (mm), so non-square voxels look right
+  const fit = (cv, w, h) => { cv.style.aspectRatio = `${w} / ${h}`; cv.style.width = w >= h ? '100%' : 'auto'; cv.style.height = w >= h ? 'auto' : '100%'; };
+  fit(ax, V.nx * V.sx, V.ny * V.sy); fit(co, V.nx * V.sx, Math.max(V.nz * V.sz, 1)); fit(sa, V.ny * V.sy, Math.max(V.nz * V.sz, 1));
+  $('coPane').parentElement.classList.toggle('hidden', V.nz < 2);
+  $('axLbl').textContent = V.photo && V.nz === 1 ? 'Your image' : 'Axial (from above)';
+}
+
+// progressive rebuild: slices appear one by one in every view and in 3D
+let rebuildToken = 0;
+async function reconstruct() {
+  const tok = ++rebuildToken, nz = V.nz, dur = Math.min(4200, Math.max(900, nz * 35)), t0 = performance.now();
+  let k = 0;
+  while (k < nz) {
+    if (tok !== rebuildToken) return;
+    k = Math.min(nz, Math.max(k + 1, Math.ceil((performance.now() - t0) / dur * nz)));
+    shown = k; cur.z = k - 1; $('zs').value = cur.z;
+    drawAll();
+    if (vol3) updateTexture(k);
+    status(`<b>Rebuilding</b> slice ${k} of ${nz}`, k / nz);
+    await frame();
+  }
+  shown = nz; cur.z = V.focus ? V.focus.z : nz >> 1; $('zs').value = cur.z; drawAll(); if (vol3) updateTexture(nz);
+  status(`<b>${esc(V.name)}</b> · ${V.nx}×${V.ny}×${V.nz} · ${V.modality === 'image' ? 'image' : V.modality === 'demo' ? 'practice volume' : V.modality}${V.nz > 1 ? ` · ${(V.sx).toFixed(2)}×${(V.sy).toFixed(2)}×${(V.sz).toFixed(2)} mm` : ''}`, null);
+}
+
+function grayImage(cx, w, h, get, maxRow = Infinity) {
+  const img = cx.createImageData(w, h), d = img.data;
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
+    const v = r < maxRow ? get(c, r) : 0, q = (r * w + c) * 4;
+    d[q] = d[q + 1] = d[q + 2] = v; d[q + 3] = 255;
+  }
+  cx.putImageData(img, 0, 0);
+}
+function cross(cx, x, y, w, h) {
+  cx.strokeStyle = 'rgba(255,216,74,.55)'; cx.lineWidth = Math.max(1, w / 300);
+  cx.beginPath(); cx.moveTo(x + .5, 0); cx.lineTo(x + .5, h); cx.moveTo(0, y + .5); cx.lineTo(w, y + .5); cx.stroke();
+}
+function drawAll() {
+  if (!V) return;
+  const { nx, ny, nz, u8 } = V, z = Math.min(cur.z, nz - 1), plane = nx * ny;
+  const ax = $('ax').getContext('2d');
+  grayImage(ax, nx, ny, (c, r) => u8[z * plane + r * nx + c]);
+  drawCam(ax, z);
+  if (nz > 1) cross(ax, cur.x, cur.y, nx, ny);
+  if (nz > 1) {
+    // coronal: fixed y; rows top = highest z.  Only slices rebuilt so far are shown.
+    const co = $('co').getContext('2d'), hide = nz - shown;
+    grayImage(co, nx, nz, (c, r) => u8[(nz - 1 - r) * plane + cur.y * nx + c], Infinity);
+    if (hide > 0) { co.fillStyle = '#000'; co.fillRect(0, 0, nx, hide); }
+    cross(co, cur.x, nz - 1 - z, nx, nz);
+    const sa = $('sa').getContext('2d');
+    grayImage(sa, ny, nz, (c, r) => u8[(nz - 1 - r) * plane + c * nx + cur.x]);
+    if (hide > 0) { sa.fillStyle = '#000'; sa.fillRect(0, 0, ny, hide); }
+    cross(sa, cur.y, nz - 1 - z, ny, nz);
+  }
+  $('zLbl').textContent = `${z + 1} / ${nz}`;
+}
+
+// clicking a view moves the other views there
+function hook(id, fn) {
+  const cv = $(id);
+  const go = e => { if (!V) return; const r = cv.getBoundingClientRect(); fn(Math.floor((e.clientX - r.left) / r.width * cv.width), Math.floor((e.clientY - r.top) / r.height * cv.height)); drawAll(); if (vol3 && $('vCut').checked) updateTexture(shown); };
+  cv.addEventListener('pointerdown', e => { go(e); cv.setPointerCapture(e.pointerId); const mv = ev => go(ev); cv.addEventListener('pointermove', mv); cv.addEventListener('pointerup', () => cv.removeEventListener('pointermove', mv), { once: true }); });
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+hook('ax', (c, r) => { cur.x = clamp(c, 0, V.nx - 1); cur.y = clamp(r, 0, V.ny - 1); });
+hook('co', (c, r) => { cur.x = clamp(c, 0, V.nx - 1); cur.z = clamp(V.nz - 1 - r, 0, V.nz - 1); $('zs').value = cur.z; });
+hook('sa', (c, r) => { cur.y = clamp(c, 0, V.ny - 1); cur.z = clamp(V.nz - 1 - r, 0, V.nz - 1); $('zs').value = cur.z; });
+$('zs').oninput = () => { cur.z = +$('zs').value; drawAll(); if (vol3 && $('vCut').checked) updateTexture(shown); };
+$('replay').onclick = () => { if (V) reconstruct(); };
+$('win').onchange = () => { if (!V) return; windowVolume(); drawAll(); if (vol3) { vol3.src = downsample3D(); updateTexture(shown); } };
+$('camBtn').onclick = () => { camOn = !camOn; $('camBtn').classList.toggle('on', camOn); drawAll(); };
+
+// ---------------------------------- 3D volume ------------------------------------------
+let vol3 = null;
+function downsample3D() {
+  const f = [V.nx, V.ny, V.nz].map(n => Math.ceil(n / 256)), [ox, oy, oz] = [Math.ceil(V.nx / f[0]), Math.ceil(V.ny / f[1]), Math.ceil(V.nz / f[2])];
+  if (f.every(v => v === 1)) return { data: V.u8, ox, oy, oz, f };
+  const d = new Uint8Array(ox * oy * oz);
+  for (let z = 0; z < oz; z++) for (let y = 0; y < oy; y++) for (let x = 0; x < ox; x++) d[(z * oy + y) * ox + x] = V.u8[(z * f[2] * V.ny + y * f[1]) * V.nx + x * f[0]];
+  return { data: d, ox, oy, oz, f };
+}
+function setupVolume() {
+  try {
+    if (!vol3) {
+      const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false });
+      renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setClearColor(0x000000);
+      $('volPane').prepend(renderer.domElement);
+      const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -1000, 1000);
+      const controls = new OrbitControls(camera, renderer.domElement);
+      const scene = new THREE.Scene();
+      const cm = new Uint8Array(256 * 4);
+      for (let i = 0; i < 256; i++) { const t = i / 255; cm.set([Math.min(255, 255 * (t * 1.08)), Math.min(255, 255 * (t * 1.0)), Math.min(255, 255 * (t * .92 + .04)), 255], i * 4); }
+      const cmTex = new THREE.DataTexture(cm, 256, 1, THREE.RGBAFormat); cmTex.needsUpdate = true; cmTex.minFilter = cmTex.magFilter = THREE.LinearFilter;
+      vol3 = { renderer, camera, controls, scene, cmTex, mesh: null };
+      controls.addEventListener('change', render3D);
+      new ResizeObserver(resize3D).observe($('volPane'));
+    }
+    if (vol3.mesh) { vol3.scene.remove(vol3.group); vol3.mesh.geometry.dispose(); vol3.mesh.material.dispose(); vol3.tex.dispose(); }
+    const src = downsample3D(), { ox, oy, oz } = src;
+    const data = new Uint8Array(ox * oy * oz);
+    const tex = new THREE.Data3DTexture(data, ox, oy, oz);
+    tex.format = THREE.RedFormat; tex.type = THREE.UnsignedByteType; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.unpackAlignment = 1; tex.needsUpdate = true;
+    const uniforms = THREE.UniformsUtils.clone(VolumeRenderShader1.uniforms);
+    uniforms.u_data.value = tex; uniforms.u_size.value.set(ox, oy, oz); uniforms.u_clim.value.set(0, 1);
+    uniforms.u_renderstyle.value = +$('vStyle').value; uniforms.u_renderthreshold.value = +$('vThr').value; uniforms.u_cmdata.value = vol3.cmTex;
+    const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VolumeRenderShader1.vertexShader, fragmentShader: VolumeRenderShader1.fragmentShader, side: THREE.BackSide });
+    const geo = new THREE.BoxGeometry(ox, oy, oz); geo.translate(ox / 2 - .5, oy / 2 - .5, oz / 2 - .5);
+    const mesh = new THREE.Mesh(geo, material);
+    // voxel → mm, centred on the origin; image rows grow toward the back, so flip y
+    const sx = V.sx * src.f[0], sy = V.sy * src.f[1], sz = V.sz * src.f[2];
+    const group = new THREE.Group(); group.add(mesh);
+    group.scale.set(sx, -sy, sz); group.position.set(-ox * sx / 2, oy * sy / 2, -oz * sz / 2);
+    vol3.scene.add(group);
+    Object.assign(vol3, { mesh, group, tex, data, src, size: Math.max(ox * sx, oy * sy, oz * sz) });
+    const cam = vol3.camera; cam.position.set(-160, -460, 330); cam.up.set(0, 0, 1); cam.zoom = 1; cam.lookAt(0, 0, 0);
+    vol3.controls.target.set(0, 0, 0); vol3.controls.update();
+    resize3D();
+  } catch (e) {
+    console.error(e); vol3 = null; $('volPane').classList.add('hidden'); $('volCtl').classList.add('hidden');
+    msg('The 3D view needs WebGL 2, which this browser or device does not offer. The slice views still work.');
+  }
+}
+function resize3D() {
+  if (!vol3) return;
+  const el = $('volPane'), w = el.clientWidth, h = el.clientHeight || w * 9 / 16, a = w / h, s = vol3.size * .62;
+  vol3.renderer.setSize(w, h, false);
+  Object.assign(vol3.camera, { left: -s * a, right: s * a, top: s, bottom: -s }); vol3.camera.updateProjectionMatrix();
+  render3D();
+}
+let rq = false;
+function render3D() { if (!vol3 || rq) return; rq = true; requestAnimationFrame(() => { rq = false; vol3.renderer.render(vol3.scene, vol3.camera); }); }
+let lastTexK = -1, lastTexT = 0;
+function updateTexture(k) {
+  if (!vol3) return;
+  const { src, data } = vol3, plane = src.ox * src.oy;
+  let zc = Math.ceil(k / src.f[2]);
+  if ($('vCut').checked) zc = Math.min(zc, Math.floor(cur.z / src.f[2]) + 1);
+  const now = performance.now();
+  if (zc === lastTexK || (zc < src.oz && now - lastTexT < 60 && k < V.nz)) return;   // throttle uploads while rebuilding
+  lastTexK = zc; lastTexT = now;
+  data.set(src.data.subarray(0, zc * plane)); data.fill(0, zc * plane);
+  vol3.tex.needsUpdate = true; render3D();
+}
+$('vStyle').onchange = () => { if (vol3) { vol3.mesh.material.uniforms.u_renderstyle.value = +$('vStyle').value; render3D(); } };
+$('vThr').oninput = () => { if (vol3) { vol3.mesh.material.uniforms.u_renderthreshold.value = +$('vThr').value; render3D(); } };
+$('vCut').onchange = () => { lastTexK = -1; updateTexture(shown); };
+
+// =================================== DETECTOR ==========================================
+const DET = { state: 'checking', meta: null, session: null };
+async function checkDetector() {
+  try {
+    const r = await fetch('model/meta.json', { cache: 'no-cache' });
+    if (!r.ok || !/json/.test(r.headers.get('content-type') || 'json')) throw 0;
+    DET.meta = await r.json(); DET.state = 'ready';
+    const m = DET.meta;
+    setDet('ok', `<b>Detector ready.</b> ${esc(m.arch === 'resnet18' ? 'ResNet18' : 'EfficientNet-B0')} trained on ${m.n_train ? m.n_train.toLocaleString() + ' ' : ''}brain MRI images; it got ${(m.test_accuracy * 100).toFixed(1)}% right on ${m.n_test ? m.n_test.toLocaleString() + ' ' : ''}test images it had never seen.`);
+    loadSamples();
+  } catch {
+    DET.state = 'missing';
+    setDet('', '<b>The detector isn\'t installed yet.</b> The viewer works without it. To switch it on, run the NeuroLens Colab notebook (it trains on the Kaggle brain MRI dataset) and put the files from <code>neurolens_web_model.zip</code> into the site\'s <code>model/</code> folder.');
+  }
+}
+const setDet = (cls, html) => { const d = $('detState'); d.className = 'det-state ' + cls; d.innerHTML = html; };
+
+function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+async function getSession() {
+  if (DET.session) return DET.session;
+  if (!window.ort) {
+    try { await loadScript('ort/ort.wasm.min.js'); window.ort.env.wasm.wasmPaths = new URL('ort/', location.href).href; }
+    catch { await loadScript('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.js'); window.ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/'; }
+    window.ort.env.wasm.numThreads = 1;
+  }
+  let bytes = null;
+  try { const r = await fetch('model/neurolens_model.onnx'); if (r.ok && !/text\/html/.test(r.headers.get('content-type') || '')) bytes = new Uint8Array(await r.arrayBuffer()); } catch {}
+  if (!bytes || bytes.length < 64) {                // some hosts can't serve .onnx: use the base64 copy
+    const j = await (await fetch('model/neurolens_model.json')).json();
+    bytes = Uint8Array.from(atob(j.onnx_b64), c => c.charCodeAt(0));
+  }
+  DET.session = await window.ort.InferenceSession.create(bytes, { executionProviders: ['wasm'] });
+  return DET.session;
+}
+
+// pick brain-containing axial slices
+function pickSlices() {
+  const { nx, ny, nz, u8 } = V, plane = nx * ny, fr = [];
+  for (let z = 0; z < nz; z++) { let c = 0; for (let i = z * plane, e = i + plane; i < e; i += 3) if (u8[i] > 30) c++; fr.push(c / (plane / 3)); }
+  const mx = Math.max(...fr), cand = [];
+  for (let z = 0; z < nz; z++) if (fr[z] >= mx * .55) cand.push(z);
+  if (cand.length <= 16) return cand;
+  return [...Array(16)].map((_, i) => cand[Math.round(i * (cand.length - 1) / 15)]);
+}
+// crop to the head, squash to the training size, normalise like training
+function prep(z, S, mean, std) {
+  const { nx, ny, u8 } = V, o = z * nx * ny;
+  let x0 = nx, y0 = ny, x1 = -1, y1 = -1;
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) if (u8[o + y * nx + x] > 25) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 - x0 < nx * .2 || y1 - y0 < ny * .2) { x0 = 0; y0 = 0; x1 = nx - 1; y1 = ny - 1; }
+  const m = Math.round(Math.max(x1 - x0, y1 - y0) * .04);
+  x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(nx - 1, x1 + m); y1 = Math.min(ny - 1, y1 + m);
+  const src = document.createElement('canvas'); src.width = nx; src.height = ny;
+  grayImage(src.getContext('2d'), nx, ny, (c, r) => u8[o + r * nx + c]);
+  const dst = document.createElement('canvas'); dst.width = dst.height = S;
+  const dx = dst.getContext('2d', { willReadFrequently: true }); dx.imageSmoothingQuality = 'high';
+  dx.drawImage(src, x0, y0, x1 - x0 + 1, y1 - y0 + 1, 0, 0, S, S);
+  const d = dx.getImageData(0, 0, S, S).data, t = new Float32Array(3 * S * S);
+  for (let i = 0; i < S * S; i++) { const v = d[i * 4] / 255; for (let c = 0; c < 3; c++) t[c * S * S + i] = (v - mean[c]) / std[c]; }
+  return { t, box: [x0, y0, x1 - x0 + 1, y1 - y0 + 1] };
+}
+const softmax = a => { const m = Math.max(...a), e = a.map(v => Math.exp(v - m)), s = e.reduce((p, q) => p + q, 0); return e.map(v => v / s); };
+
+async function runDetector() {
+  const gen = GEN;
+  lastResult = null; $('result').classList.add('hidden');
+  if (!V) return;
+  const kind = $('kind').value, isCT = kind === 'ct' || (kind === 'auto' && V.modality === 'CT');
+  if (V.modality === 'demo') return showNote('The practice head is made up, so there is nothing real to detect. Open a real brain MRI to try the detector.');
+  if (isCT) return showNote('This looks like a CT scan. The detector only learned from brain MRI, so it would just be guessing on CT. You can still explore the rebuilt scan in all three views and 3D.');
+  if (kind === 'other') return showNote('The detector only learned brain MRI, so it is switched off for other body parts. The rebuild and views still work.');
+  if (DET.state !== 'ready') return;
+  try {
+    setDet('ok', '<b>Looking at the slices…</b>');
+    const sess = await getSession(), m = DET.meta, S = m.img_size || 224;
+    const zs = V.nz === 1 ? [0] : pickSlices(), res = [];
+    for (let i = 0; i < zs.length; i++) {
+      setDet('ok', `<b>Looking at slice ${i + 1} of ${zs.length}…</b>`); await frame();
+      const { t, box } = prep(zs[i], S, m.mean, m.std);
+      if (gen !== GEN) return;
+      const out = await sess.run({ input: new window.ort.Tensor('float32', t, [1, 3, S, S]) });
+      const probs = softmax([...out.logits.data]), [, K, h, w] = out.cams.dims;
+      res.push({ z: zs[i], probs, cams: out.cams.data.slice(), K, h, w, box });
+    }
+    if (gen !== GEN) return;
+    for (const r of res) sliceRes.set(r.z, r);
+    const ni = m.classes.indexOf('notumor');
+    for (const r of res) r.tumour = ni >= 0 ? 1 - r.probs[ni] : Math.max(...r.probs);
+    const top = [...res].sort((a, b) => b.tumour - a.tumour).slice(0, Math.min(3, res.length));
+    const probs = m.classes.map((_, k) => top.reduce((s, r) => s + r.probs[k], 0) / top.length);
+    lastResult = { probs, res, key: top[0].z, n: res.length };
+    setDet('ok', `<b>Done.</b> Looked at ${res.length} slice${res.length > 1 ? 's' : ''}${res.length > 3 ? ' and averaged the 3 that looked most like a tumour' : ''}.`);
+    showResult(lastResult);
+    cur.z = top[0].z; $('zs').value = cur.z; drawAll(); if (vol3 && $('vCut').checked) updateTexture(shown);
+  } catch (e) {
+    console.error(e);
+    setDet('bad', `<b>The detector couldn't run.</b> ${esc(e.message || e)}`);
+  }
+}
+function showNote(text) { $('result').classList.remove('hidden'); $('bars').innerHTML = ''; $('verdict').innerHTML = `<div class="note">${esc(text)}</div>`; $('chartWrap').classList.add('hidden'); }
+
+function showResult(R) {
+  const m = DET.meta, order = m.classes.map((c, k) => [c, R.probs[k]]).sort((a, b) => b[1] - a[1]);
+  const [best, p] = order[0], ci = cinfo(best);
+  $('result').classList.remove('hidden');
+  $('bars').innerHTML = order.map(([c, v], i) => `<div class="bar${i ? '' : ' lead'}" style="--c:${cinfo(c).c}"><span>${esc(cinfo(c).name)}</span><span class="t"><i style="width:${(v * 100).toFixed(1)}%"></i></span><span>${Math.round(v * 100)}%</span></div>`).join('');
+  const sure = p >= .85 ? 'fairly sure' : p >= .6 ? 'somewhat sure' : 'not sure';
+  let html = LEVEL === 'simple'
+    ? `<div class="big">Best guess: ${esc(ci.name)}</div><div>That means ${esc(ci.simple)}. It is ${sure} (${Math.round(p * 100)}%).</div>`
+    : `<div class="big">Top class: ${esc(ci.name)} · p = ${p.toFixed(2)}</div><div>${esc(ci.med)}. Mean softmax over the ${Math.min(3, R.n)} highest tumour-probability slice(s) of ${R.n} scored.</div>`;
+  if (p < .6) html += `<div class="note">${LEVEL === 'simple' ? 'The detector is unsure, so this guess means very little. The picture may be unclear, or may show something it never learned.' : 'Low confidence (< 0.6): treat as uninformative; likely out-of-distribution input or ambiguous features.'}</div>`;
+  if (V.colourful) html += '<div class="note">This looks like a colour photo, so the guess is less reliable.</div>';
+  if (V.modality === 'MR' || V.modality === 'image') html += `<div class="note">${LEVEL === 'simple' ? 'Remember: this is a learning tool. Only a radiologist can read a real scan.' : 'Educational output only: not validated, not calibrated on external data, not a diagnosis.'}</div>`;
+  html += `<div class="row" style="justify-content:flex-start;margin-top:10px">${R.n > 1 ? `<button class="btn" id="keyBtn">Show key slice (${R.key + 1})</button>` : ''}${ci.cond ? `<a class="btn main" href="explore.html#brain/${ci.cond}">Learn about ${esc(ci.name.toLowerCase())} in 3D →</a>` : ''}</div>`;
+  $('verdict').innerHTML = html;
+  if ($('keyBtn')) $('keyBtn').onclick = () => { cur.z = R.key; $('zs').value = cur.z; drawAll(); };
+  $('chartWrap').classList.toggle('hidden', R.n < 2);
+  if (R.n > 1) drawChart(R);
+}
+function drawChart(R) {
+  const cv = $('chart'), w = cv.width = cv.clientWidth * devicePixelRatio || 600, h = cv.height = 90 * devicePixelRatio, cx = cv.getContext('2d');
+  cx.clearRect(0, 0, w, h);
+  const res = [...R.res].sort((a, b) => a.z - b.z), bw = w / res.length;
+  res.forEach((r, i) => {
+    const k = r.probs.indexOf(Math.max(...r.probs)), c = cinfo(DET.meta.classes[k]).c, bh = Math.max(2, r.tumour * (h - 8));
+    cx.fillStyle = c; cx.globalAlpha = r.z === cur.z ? 1 : .75;
+    cx.fillRect(i * bw + bw * .15, h - bh, bw * .7, bh);
+  });
+  cx.globalAlpha = 1;
+  cv.onclick = e => { const r = cv.getBoundingClientRect(), i = Math.floor((e.clientX - r.left) / r.width * res.length); if (res[i]) { cur.z = res[i].z; $('zs').value = cur.z; drawAll(); drawChart(R); } };
+}
+
+// heat map for an analysed slice (class activation map of its top class)
+function drawCam(cx, z) {
+  const r = sliceRes.get(z);
+  if (!r || !camOn) return;
+  const k = r.probs.indexOf(Math.max(...r.probs)), { h, w, cams } = r, off = k * h * w;
+  let mx = -Infinity; for (let i = 0; i < h * w; i++) mx = Math.max(mx, cams[off + i]);
+  if (mx <= 0) return;
+  const small = document.createElement('canvas'); small.width = w; small.height = h;
+  const sc = small.getContext('2d'), img = sc.createImageData(w, h);
+  for (let i = 0; i < h * w; i++) {
+    const v = Math.max(0, cams[off + i]) / mx;
+    const [R, G, B] = v < .5 ? [0, v * 2 * 255, 255 * (1 - v * 2)] : [255 * (v - .5) * 2, 255 * (1 - (v - .5) * 2), 0];
+    img.data.set([R, G, B, v < .25 ? 0 : 150 * (v - .25) / .75 + 40], i * 4);
+  }
+  sc.putImageData(img, 0, 0);
+  cx.save(); cx.imageSmoothingEnabled = true; cx.globalAlpha = .75;
+  cx.drawImage(small, ...r.box); cx.restore();
+}
+
+// ------------------------------------ samples ------------------------------------------
+async function loadSamples() {
+  try {
+    const list = await (await fetch('model/samples/samples.json')).json();
+    if (!list.length) return;
+    $('sampleRow').innerHTML = list.map((s, i) => `<button class="btn" data-i="${i}">${esc(cinfo(s.label).name)} ${s.file.match(/_(\d+)\./)?.[1] || ''}</button>`).join('');
+    $('samples').classList.remove('hidden');
+    $('sampleRow').onclick = async e => {
+      const b = e.target.closest('button'); if (!b) return;
+      const s = list[+b.dataset.i], blob = await (await fetch('model/' + s.file)).blob();
+      $('kind').value = 'mri';
+      await openFiles([new File([blob], s.file.split('/').pop(), { type: blob.type })]);
+      msg(`This test image is labelled "${cinfo(s.label).name}" in the dataset. Compare it with the detector's guess.`);
+    };
+  } catch {}
+}
+
+// ------------------------------------ wiring -------------------------------------------
+$('pickFiles').onclick = () => $('files').click();
+$('pickFolder').onclick = () => $('folder').click();
+$('files').onchange = e => { openFiles(e.target.files); e.target.value = ''; };
+$('folder').onchange = e => { openFiles(e.target.files); e.target.value = ''; };
+$('demo').onclick = () => { clearMsgs(); showVolume(practiceHead()); };
+$('urlGo').onclick = () => openURL($('url').value);
+$('url').addEventListener('keydown', e => { if (e.key === 'Enter') openURL($('url').value); });
+$('kind').onchange = () => { if (V) runDetector(); };
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', async e => {
+  const items = [...(e.dataTransfer.items || [])].map(i => i.webkitGetAsEntry?.()).filter(Boolean);
+  if (items.some(en => en.isDirectory)) {                // dropped folder: walk it
+    const out = [];
+    const walk = en => new Promise(res => {
+      if (en.isFile) en.file(f => { out.push(f); res(); }, () => res());
+      else { const rd = en.createReader(), all = []; const more = () => rd.readEntries(async ents => { if (!ents.length) { for (const x of all) await walk(x); res(); } else { all.push(...ents); more(); } }, () => res()); more(); }
+    });
+    for (const en of items) await walk(en);
+    openFiles(out);
+  } else openFiles(e.dataTransfer.files);
+});
+addEventListener('resize', () => { if (lastResult && lastResult.n > 1) drawChart(lastResult); });
+
+setLevel(LEVEL);
+checkDetector();
+window.ScanLab = { openFiles, openURL, showVolume, practiceHead, get volume() { return V; }, get result() { return lastResult; }, get det() { return DET; }, cur, drawAll };
+</script>
+</body>
+</html>

@@ -22,7 +22,10 @@ An explainable brain-tumour MRI classifier paired with a labelled, clickable 3D 
 | `turntable.mp4` | 120-frame 360° turntable |
 | `web/index.html` | Friendly home page: one card per organ (hover, then click to explore) |
 | `web/explore.html` + `web/brain.glb` + `web/medinfo.js` | Organ explorer: condition, growth, size and diameter, view and slicing, study notes and a real case study (`explore.html#kidney` opens the kidney, and so on) |
-| `NeuroLens_Classifier.ipynb` | Colab notebook: download data, fine-tune ResNet18, metrics, Grad-CAM |
+| `web/scan.html` | **Scan Lab**: open a DICOM folder, NIfTI file, image stack, single photo or link; watch it rebuilt slice by slice (axial, coronal, sagittal and a 3D volume) and, for brain MRI, run the trained detector in the browser with a heat map |
+| `web/model/` | Where the detector files from the notebook go (see `web/model/README.md`) |
+| `web/ort/`, `web/vendor/` | onnxruntime-web 1.31.1 (runs the model in the browser) and dicomParser 1.8.21, both MIT |
+| `NeuroLens_Classifier.ipynb` | Colab notebook: download data, fine-tune EfficientNet-B0 (or ResNet18), metrics, Grad-CAM, export for the website |
 
 ## 1. 3D brain (Blender 4.2+ / 5.x)
 
@@ -56,11 +59,14 @@ Or open Blender, paste the script into the Text Editor and press Run.
 2. Run all cells. It downloads the Kaggle *Brain Tumor MRI Dataset*
    (`masoudnickparvar/brain-tumor-mri-dataset`) with `kagglehub`. If asked for credentials, use the
    optional `kaggle.json` cell.
-3. Outputs (zipped at the end): `neurolens_resnet18.pt`, `metrics.json`, `confusion_matrix.png`,
+3. Outputs (zipped at the end): `neurolens_<arch>.pt`, `metrics.json`, `confusion_matrix.png`,
    six `gradcam_*.png` plus `gradcam_grid.png`, and `sample_predictions.json`.
+4. **For the website:** the export cell writes `neurolens_web_model.zip` (ONNX model that returns class scores
+   and class activation maps, a base64 copy, `meta.json`, and three test images per class). Unzip it into
+   `web/model/` and push; the Scan Lab's detector switches on by itself.
 
 Notes:
-* Switch to EfficientNet-B0 by setting `ARCH = "efficientnet_b0"`.
+* EfficientNet-B0 is the default because it is small enough (about 16 MB) to run in a browser. Set `ARCH = "resnet18"` to compare.
 * Test images that are byte-identical to training images are removed before scoring, because this
   dataset contains duplicates that inflate accuracy. Report the cleaned number.
 * Expect high accuracy on this dataset. Treat it as a benchmark result, not evidence of clinical usefulness.
@@ -117,6 +123,26 @@ python3 -m http.server 8000      # then open http://localhost:8000 (home page) a
   measured from any scan. Measuring a real tumour's extent would need a 3D segmentation model (for example a
   U-Net trained on the BraTS dataset for brain tumours), not the 2D classifier in the notebook.
 
+## 4. Scan Lab (`web/scan.html`)
+
+* **Inputs:** uncompressed DICOM (a folder from a hospital CD, single- or multi-frame), NIfTI-1 (`.nii`, `.nii.gz`),
+  a numbered stack of PNG/JPG slices, a single photo, or a direct link (only works if the host allows cross-site
+  downloads; Google Drive and most portals don't). Compressed DICOM (JPEG / JPEG 2000) isn't decoded: convert with
+  dcm2niix or 3D Slicer. Everything is read in the browser; nothing is uploaded.
+* **Rebuild:** slices are sorted (DICOM: position along the slice normal, else instance number), rescaled,
+  windowed (auto, or CT presets for soft tissue, brain, bone, lung) and filled in one at a time into the three
+  planes and a ray-marched 3D volume (surface or MIP, optional cut at the current slice).
+* **Detector:** brain MRI only. Up to 16 brain-containing axial slices are cropped to the head, resized to 224×224
+  and classified; the 3 slices with the highest tumour probability are averaged. Heat maps are class activation
+  maps from the last convolutional layer. CT, other body parts and the practice head are never classified.
+  Results under 60% confidence are flagged as uninformative.
+* **Limits:** one photo is one slice and can't be rebuilt into 3D. The dataset is 2D brain MRI with four classes
+  (glioma, meningioma, pituitary, no tumour), so any other finding is forced into one of them. Not validated.
+* **Reading level:** every page has a Simple / Med student switch. Med student adds "How it grows and spreads"
+  for each condition, with figures from the linked studies and references to Robbins, the WHO Classification of
+  Tumours (5th ed.), AJCC 8th edition (IASLC 9th for lung: size cut-offs unchanged) and EAU, EASL, BCLC, EANO,
+  ENETS and NCCN guidance.
+
 ## Class → region map (simplified teaching map)
 
 | Class | Regions highlighted | Why |
@@ -128,4 +154,5 @@ python3 -m http.server 8000      # then open http://localhost:8000 (home page) a
 
 ## Credits
 Dataset: Masoud Nickparvar, *Brain Tumor MRI Dataset* (Kaggle), compiled from figshare, SARTAJ and Br35H.
-Check the dataset page for its licence before publishing results.
+Check the dataset page for its licence before publishing results or sample images.
+Libraries: three.js (MIT), onnxruntime-web (MIT, Microsoft), dicomParser (MIT, Chris Hafey / Cornerstone).

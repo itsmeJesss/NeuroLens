@@ -467,7 +467,7 @@ export function sizeNote(organ, cond, d, count) {
     'liver/hcc': () => d <= 2 ? 'Single tumour of 2 cm or less: BCLC very early stage (0), if liver function is preserved.' : d <= 5 ? 'Single tumour of 5 cm or less: within the Milan criteria for transplant.' : 'Single tumour over 5 cm: outside the Milan criteria.',
     'liver/mets': () => `${count} lesion${count === 1 ? '' : 's'} visible.`,
     'liver/gallstones': () => d >= 3 ? 'At 3 cm or more, gallbladder cancer risk is roughly 10 times that with stones under 1 cm.' : 'Under 3 cm: size alone does not decide surgery; symptoms do.',
-    'lungs/adeno': () => `Size range of ${lung} (TNM 8), before nodes and spread are considered.`,
+    'lungs/adeno': () => `Size range of ${lung} (TNM 8; size cut-offs unchanged in TNM 9), before nodes and spread are considered.`,
     'lungs/central': () => 'Small cell lung cancer is staged as limited or extensive, not mainly by size.',
     'lungs/mets': () => `${count} nodule${count === 1 ? '' : 's'} visible.`,
     'pancreas/head': () => d <= 2 ? 'Size range of T1 (2 cm or less).' : d <= 4 ? 'Size range of T2 (over 2 cm up to 4 cm).' : 'Size range of T3 (over 4 cm).',
@@ -591,4 +591,167 @@ export const CASES = {
     teach: 'Most pancreatic NETs are non-functioning and found incidentally. At 2 cm or less, guidelines allow watching selected patients; here surgery was already under way.',
     cite: 'Surlin V et al. Incidental intraoperative discovery of a pancreatic neuroendocrine tumor associated with chronic pancreatitis. Diagnostic Pathology 2012;7:132.',
     url: 'https://doi.org/10.1186/1746-1596-7-132' },
+};
+
+// ---------------------------------------------------------------------------------------
+// How each condition grows and spreads (Med student level). Figures come from the linked
+// studies; general statements follow standard pathology texts (see REFERENCES).
+// ---------------------------------------------------------------------------------------
+export const GROWTH = {
+  'brain/glioma': [
+    'Diffusely infiltrative: tumour cells migrate along white-matter tracts, around blood vessels and under the ependyma, so cells lie beyond the enhancing edge seen on MRI. That is why even a "complete" resection usually recurs.',
+    'Can cross the corpus callosum to the other hemisphere ("butterfly" glioma).',
+    'Recurrence is usually local, within the brain. Spread outside the nervous system is rare: about 0.4-2% of glioblastomas.'],
+  'brain/meningioma': [
+    'Grows from arachnoid cap cells on the dura and expands slowly, pushing on the brain rather than infiltrating it.',
+    'Symptom-free meningiomas typically grow about 2-4 mm a year (linear growth); some stop growing, a few grow fast.',
+    'Can thicken or invade the overlying skull (hyperostosis on CT). Brain invasion counts as a criterion for WHO grade 2 on its own.',
+    'About 81% are grade 1, 17% grade 2 and under 2% grade 3.'],
+  'brain/pituitary': [
+    'Expands out of the sella: upward through the diaphragma sellae toward the optic chiasm (suprasellar extension, seen in about three quarters of surgical cases).',
+    'Sideways into the cavernous sinus (Knosp grade 3-4 means invasion), seen in roughly 10-40% of surgical series; downward into the sphenoid sinus.',
+    'Cavernous sinus invasion is the commonest reason surgery cannot remove the whole tumour.'],
+  'kidney/stones': [
+    'Stones form when urine is supersaturated with a salt (most often calcium oxalate); crystals nucleate, grow and stick together.',
+    'Many calcium oxalate stones begin attached to the tips of the papillae, then break off into the collecting system.',
+    'Infection stones (struvite) from urease-producing bacteria can grow quickly to fill the pelvis and calyces (staghorn).',
+    'Stones that move into the ureter lodge at its three narrowings and cause colic and obstruction.'],
+  'kidney/rcc': [
+    'Grows as an expanding mass in the cortex, then breaks out into perinephric or renal sinus fat (T3a).',
+    'Characteristically grows into the renal vein and on up the IVC as a tumour thrombus (in roughly 4-10% of cases).',
+    'About a third of patients have metastases at diagnosis. In clear cell RCC the commonest sites are lung (about 70% of patients with metastases), lymph nodes (45%), bone (32%), liver (18%) and adrenal (10%).'],
+  'liver/hcc': [
+    'Spreads inside the liver through portal vein branches, producing satellite nodules (intrahepatic metastases).',
+    'Progression runs from capsular invasion to extracapsular invasion, then vascular invasion, then intrahepatic metastasis.',
+    'Risk rises with size: in one surgical series portal vein invasion went from about 28% at 1-2 cm to about 59% at 5-10 cm.',
+    'Outside the liver, lung is the most common site, then lymph nodes, bone and adrenal glands.'],
+  'liver/mets': [
+    'The liver filters blood from the gut through the portal vein (plus the hepatic artery), so it catches circulating tumour cells, especially from bowel, stomach and pancreas.',
+    'About 20-25% of people with colorectal cancer develop liver metastases; 15-25% of those are present at diagnosis.',
+    'Liver metastases are present at diagnosis in about 40% of pancreatic, 16% of colorectal and 13% of lung cancers (population data).'],
+  'liver/gallstones': [
+    'Three classic steps: bile becomes supersaturated with cholesterol (the liver secretes too much), cholesterol nucleates into crystals, and crystals are retained and grow into stones.',
+    'Crystals nucleate in mucin gel on the gallbladder wall; poor gallbladder emptying (hypomotility) lets them stay and enlarge.',
+    'Stones may later pass into the cystic duct or common bile duct, causing colic, cholecystitis, cholangitis or pancreatitis.'],
+  'lungs/adeno': [
+    'Early or in situ tumours spread along intact alveolar walls (lepidic pattern). Invasive patterns are acinar, papillary, micropapillary and solid; micropapillary and solid behave more aggressively.',
+    'Spreads by lymphatics to hilar and mediastinal nodes and by blood to brain, bone, adrenal glands and liver.',
+    'About 57% of lung adenocarcinomas are metastatic when found. Brain metastases are especially common in EGFR- and ALK-driven tumours.'],
+  'lungs/central': [
+    'Grows around the central bronchi, often under the lining, with bulky hilar and mediastinal nodes.',
+    'Spreads through the blood very early; liver and brain are common sites (liver more often than with other lung cancer types).',
+    'Very high proliferation (Ki-67 often 80-90% or more) explains its fast doubling and early relapse.'],
+  'lungs/mets': [
+    'Tumour cells from almost any organ reach the lungs through the venous blood and pulmonary arteries, so the lungs act as the first capillary filter.',
+    'This gives several round, well-defined nodules in both lungs ("cannonball" pattern).',
+    'A different pattern, lymphangitic carcinomatosis, spreads along lung lymphatics (classically breast, stomach and lung primaries).'],
+  'pancreas/head': [
+    'Perineural invasion is found in about 70-100% of tumours, more than in any other solid cancer, and causes back pain.',
+    'Grows into nearby vessels (superior mesenteric artery and vein, portal vein, coeliac axis); vessel contact decides whether it can be removed.',
+    'Spreads early to lymph nodes, liver (present at diagnosis in about 40% of pancreatic cancers) and peritoneum.'],
+  'pancreas/tail': [
+    'Usually grows slowly, so tail tumours can become large before causing symptoms.',
+    'The liver is the main site of spread: about 18% of pancreatic NETs have liver metastases at diagnosis (SEER data).',
+    'Tumour size, grade (Ki-67) and nodal spread predict liver metastases.'],
+};
+
+// Sources for the GROWTH figures, plus standard textbooks and guidelines
+export const REFERENCES = {
+  core: ['Robbins & Cotran Pathologic Basis of Disease, 10th edition (Kumar, Abbas, Aster)',
+    "Gray's Anatomy for Students / Moore's Clinically Oriented Anatomy",
+    'AJCC Cancer Staging Manual, 8th edition (lung: IASLC 9th edition, same size cut-offs)'],
+  'brain/glioma': [['WHO Classification of CNS Tumours, 5th ed. (2021) and EANO glioma guideline', ''], ['Extraneural glioblastoma metastasis review', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC8153825']],
+  'brain/meningioma': [['EANO meningioma guideline (2021)', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC8563316'], ['Meningioma growth and grading review', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6123887']],
+  'brain/pituitary': [['StatPearls: Pituitary adenoma', 'https://www.ncbi.nlm.nih.gov/books/NBK554451/'], ['Knosp and Hardy grading in 228 cases', 'https://pubmed.ncbi.nlm.nih.gov/35127519/']],
+  'kidney/stones': [['EAU urolithiasis guideline', 'https://uroweb.org/guidelines/urolithiasis'], ['AUA surgical management guideline', 'https://www.auanet.org/guidelines/guidelines/kidney-stones-surgical-management-guideline']],
+  'kidney/rcc': [['Metastatic sites by RCC subtype (JAMA Netw Open 2021)', 'https://pmc.ncbi.nlm.nih.gov/articles/7821027'], ['EAU renal cell carcinoma guideline', 'https://uroweb.org/guidelines/renal-cell-carcinoma']],
+  'liver/hcc': [['Portal invasion and intrahepatic metastasis by size', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC8237791'], ['BCLC 2022 / Milan criteria review', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC10565545']],
+  'liver/mets': [['StatPearls: Hepatic metastasis', 'https://www.ncbi.nlm.nih.gov/books/NBK553118/'], ['Liver metastasis at diagnosis, population study', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7269791']],
+  'liver/gallstones': [['Pathogenesis of cholesterol gallstones (update)', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC8118137'], ['Large gallstones and cancer risk', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7777178']],
+  'lungs/adeno': [['WHO Classification of Thoracic Tumours, 5th ed. (2021)', ''], ['Metastasis patterns in lung adenocarcinoma (SEER)', 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10082283/'], ['Progression and metastasis of lung cancer (review)', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4821869']],
+  'lungs/central': [['Progression and metastasis of lung cancer (review)', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4821869'], ['Extrathoracic metastasis by lung cancer type', 'https://www.mdpi.com/1718-7729/29/11/691']],
+  'lungs/mets': [['Robbins: lung tumours and metastases', ''], ['"Cannon ball" metastases case', 'https://doi.org/10.1136/bcr-2012-008158']],
+  'pancreas/head': [['Perineural invasion in PDAC (review)', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6678884'], ['AJCC 8th ed. pancreas staging', 'https://www.cancer.org/cancer/types/pancreatic-cancer/detection-diagnosis-staging/staging.html']],
+  'pancreas/tail': [['Liver metastasis in pancreatic NETs (SEER, 2025)', 'https://www.frontiersin.org/journals/medicine/articles/10.3389/fmed.2025.1533132/epub'], ['Small non-functioning PNENs: guidelines', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9821009']],
+};
+
+// ---------------------------------------------------------------------------------------
+// "Simple" reading level: plain-language versions for anyone (no medical background needed)
+// ---------------------------------------------------------------------------------------
+const lobeSimple = (what, side) => ({ sub: what[0], key: what.slice(1).concat(side) });
+export const SIMPLE_PARTS = {
+  brain: {
+    Frontal_L: lobeSimple(['The front of the brain, behind your forehead.', 'Helps you plan, decide and control your behaviour.', 'Moves the right side of your body.'], 'In most people it also helps you speak.'),
+    Frontal_R: lobeSimple(['The front of the brain, behind your forehead.', 'Helps you plan, decide and control your behaviour.', 'Moves the left side of your body.'], 'Damage here can change personality.'),
+    Parietal_L: lobeSimple(['The top-back part of the brain.', 'Feels touch, pain and temperature from the right side.'], 'Helps with reading, writing and numbers.'),
+    Parietal_R: lobeSimple(['The top-back part of the brain.', 'Feels touch, pain and temperature from the left side.'], 'Helps you know where things are around you.'),
+    Temporal_L: lobeSimple(['The side of the brain, just above your ear.', 'Hearing and memory.'], 'Helps you understand words.'),
+    Temporal_R: lobeSimple(['The side of the brain, just above your ear.', 'Hearing and memory.'], 'Helps you recognise faces and music.'),
+    Occipital_L: lobeSimple(['The very back of the brain.', 'Turns signals from your eyes into pictures.'], 'Handles what you see on your right side.'),
+    Occipital_R: lobeSimple(['The very back of the brain.', 'Turns signals from your eyes into pictures.'], 'Handles what you see on your left side.'),
+    Cerebellum: { sub: 'The "little brain" at the back, under the main brain.', key: ['Keeps your balance.', 'Makes your movements smooth and steady.'] },
+    Brainstem: { sub: 'The stalk that joins the brain to the spinal cord.', key: ['Runs automatic jobs like breathing and heartbeat.', 'All messages between brain and body pass through it.'] },
+    PituitaryRegion: { sub: 'A pea-sized gland under the brain, behind your eyes.', key: ['The "master gland": it tells other glands what hormones to make.', 'It sits right under the nerves for vision, so a growth here can affect eyesight.'] },
+  },
+  kidney: {
+    Cortex: { sub: 'The outer layer of the kidney.', key: ['Holds about a million tiny filters that clean your blood.'] },
+    Medulla: { sub: 'Cone-shaped areas inside the kidney.', key: ['Concentrate the filtered fluid into urine.'] },
+    Collecting: { sub: 'The funnel inside the kidney that collects urine.', key: ['Kidney stones often sit here.'] },
+    Ureter: { sub: 'The tube that carries urine down to the bladder.', key: ['A stone stuck here causes very bad pain.'] },
+    RenalArtery: { sub: 'The pipe that brings blood into the kidney.', key: ['About a fifth of all the blood your heart pumps goes to the kidneys.'] },
+    RenalVein: { sub: 'The pipe that takes cleaned blood back to the heart.', key: ['Kidney cancer can grow along it.'] },
+    Adrenal: { sub: 'A small gland sitting on top of the kidney.', key: ['Makes stress and salt hormones, like adrenaline and cortisol.'] },
+  },
+  liver: {
+    RightLobe: { sub: 'The big right side of the liver.', key: ['Stores energy, makes bile for digestion and clears toxins.'] },
+    LeftLobe: { sub: 'The smaller left side of the liver.', key: ['Does the same jobs as the right side.'] },
+    Gallbladder: { sub: 'A small bag under the liver.', key: ['Stores bile and squeezes it out after a fatty meal.'] },
+    BileDuct: { sub: 'The tube that carries bile to the gut.', key: ['If it gets blocked, the skin turns yellow (jaundice).'] },
+    PortalVein: { sub: 'The big vein bringing blood from the gut to the liver.', key: ['Lets the liver process everything you absorb from food.'] },
+    IVC: { sub: 'The large vein behind the liver that returns blood to the heart.', key: ['The liver drains straight into it.'] },
+  },
+  lungs: {
+    RUL: { sub: 'Top part of the right lung.', key: ['Reaches up to just above the collarbone.'] },
+    RML: { sub: 'Middle part of the right lung.', key: ['Only the right lung has a middle part.'] },
+    RLL: { sub: 'Bottom part of the right lung.', key: ['Food or drink that "goes down the wrong way" often ends up here.'] },
+    LUL: { sub: 'Top part of the left lung.', key: ['Has a dip to make room for the heart.'] },
+    LLL: { sub: 'Bottom part of the left lung.', key: ['Sits on the diaphragm, the main breathing muscle.'] },
+    Airways: { sub: 'The windpipe and its two main branches.', key: ['Carry air in and out of the lungs.'] },
+  },
+  pancreas: {
+    Head: { sub: 'The wide end of the pancreas, tucked into the curve of the gut.', key: ['The bile tube runs through it, so a lump here can cause yellow skin.'] },
+    Body: { sub: 'The middle of the pancreas, behind the stomach.', key: ['Makes juices that digest food.'] },
+    Tail: { sub: 'The thin end of the pancreas, near the spleen.', key: ['Has lots of insulin-making cells.'] },
+    PancDuct: { sub: 'The tube running through the pancreas.', key: ['Carries digestive juice into the gut.'] },
+    BileDuct: { sub: 'The tube that carries bile from the liver to the gut.', key: ['It passes right through the head of the pancreas.'] },
+    Duodenum: { sub: 'The first part of the small intestine.', key: ['Bile and pancreatic juice pour into it here.'] },
+  },
+};
+export const SIMPLE_CONDITIONS = {
+  'brain/glioma': { sub: 'A cancer that starts in the brain\'s support cells.', key: ['Its cells creep into nearby brain tissue, so it is hard to remove completely.', 'Can cause headaches, seizures or changes in speech or behaviour.', 'Treated with surgery, radiotherapy and chemotherapy.'],
+    grows: ['It sends thin "roots" of cells along the brain\'s wiring, like ivy on a wall.', 'It almost never spreads outside the brain.'] },
+  'brain/meningioma': { sub: 'A usually harmless growth from the brain\'s outer covering.', key: ['Most are not cancer and grow very slowly.', 'Small ones are often just watched with scans.', 'Big ones can press on the brain and are removed by surgery.'],
+    grows: ['It grows outward like a balloon, pressing on the brain instead of creeping into it.', 'Often only a few millimetres a year.'] },
+  'brain/pituitary': { sub: 'A usually harmless growth in the pea-sized hormone gland.', key: ['Can make too much of a hormone, or too little.', 'If it grows upward it can press on the nerves for vision.', 'Many are treated with tablets; others with surgery through the nose.'],
+    grows: ['It pushes up out of its little bony cup toward the eye nerves.', 'It can also spread sideways next to big blood vessels.'] },
+  'kidney/stones': { sub: 'Hard little pebbles that form from minerals in urine.', key: ['Very common: about 1 in 10 people get one.', 'Tiny stones usually pass out on their own; big ones need treatment.', 'Drinking plenty of water helps prevent them.'],
+    grows: ['Minerals in urine form crystals that clump together, like sugar crystals growing in syrup.', 'A stone that moves into the ureter can get stuck and cause sudden, severe pain.'] },
+  'kidney/rcc': { sub: 'The most common kidney cancer in adults.', key: ['Often found by chance on a scan done for something else.', 'Small ones can be removed while keeping the rest of the kidney.', 'Newer medicines help even when it has spread.'],
+    grows: ['It grows as a ball inside the kidney, then can push out into the fat around it.', 'It can grow along the kidney\'s vein, and spread to the lungs or bones.'] },
+  'liver/hcc': { sub: 'A cancer that starts in liver cells.', key: ['Usually happens in a liver already scarred (for example by hepatitis or alcohol).', 'People with a scarred liver get regular ultrasound checks to catch it early.', 'Small ones can be removed, burned away or treated with a transplant.'],
+    grows: ['It spreads through the liver\'s own blood vessels, making small "satellite" lumps nearby.', 'The bigger it gets, the more likely it is to spread.'] },
+  'liver/mets': { sub: 'Cancer that started somewhere else and spread to the liver.', key: ['Much more common than cancer that starts in the liver.', 'Often comes from the bowel.', 'Some people can still be cured with surgery.'],
+    grows: ['Blood from the gut flows through the liver first, so stray cancer cells often get caught there.'] },
+  'liver/gallstones': { sub: 'Stones that form in the gallbladder from bile.', key: ['Very common, and most never cause problems.', 'Can cause pain after fatty meals.', 'If they cause trouble, the gallbladder is removed with keyhole surgery.'],
+    grows: ['Too much cholesterol in bile forms crystals, and if the gallbladder doesn\'t empty well they build up into stones.'] },
+  'lungs/adeno': { sub: 'The most common type of lung cancer.', key: ['Also the most common type in people who have never smoked.', 'Often starts in the outer part of the lung.', 'Tests on the tumour can find a "driver" that a targeted tablet can block.'],
+    grows: ['At first it can creep along the walls of the tiny air sacs.', 'Later it can spread to lymph nodes, the brain or the bones.'] },
+  'lungs/central': { sub: 'A fast-growing lung cancer, strongly linked to smoking.', key: ['Starts near the big airways in the middle of the chest.', 'Can make hormones that upset salt levels in the body.', 'Usually treated with chemotherapy and immunotherapy.'],
+    grows: ['It grows very fast and spreads through the blood early, often before it is found.'] },
+  'lungs/mets': { sub: 'Cancer that started somewhere else and spread to the lungs.', key: ['Shows up as several round spots in both lungs.', 'Treatment depends on where the cancer started.'],
+    grows: ['All the blood in the body passes through the lungs, so cancer cells in the blood often get stuck there.'] },
+  'pancreas/head': { sub: 'The most common pancreatic cancer, often in the head of the gland.', key: ['A lump here can block the bile tube and turn the skin yellow.', 'Often found late, because early on it may cause no symptoms.', 'If it can be removed, a big operation called a Whipple is done.'],
+    grows: ['It grows along nerves and around nearby blood vessels.', 'It often spreads to the liver.'] },
+  'pancreas/tail': { sub: 'A rarer, usually slower-growing tumour of the hormone-making cells.', key: ['Most don\'t make extra hormones and are found by chance.', 'Very small ones may just be watched.', 'Bigger ones are removed by surgery.'],
+    grows: ['It usually grows slowly; if it spreads, it usually goes to the liver.'] },
 };

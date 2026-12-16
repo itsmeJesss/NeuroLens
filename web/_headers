@@ -1,0 +1,6 @@
+/ort/*.wasm
+  Content-Type: application/wasm
+/ort/*.mjs
+  Content-Type: text/javascript
+/model/*.onnx
+  Content-Type: application/octet-stream
