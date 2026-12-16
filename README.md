@@ -20,7 +20,8 @@ An explainable brain-tumour MRI classifier paired with a labelled, clickable 3D 
 | `blender/neurolens.blend` | Saved scene; the script is also stored inside it as a Text block |
 | `renders/` | `glioma.png`, `meningioma.png`, `pituitary.png`, `notumor.png`, `overview.png` (1024x1024, Eevee) |
 | `turntable.mp4` | 120-frame 360° turntable |
-| `web/index.html` | Friendly home page: one card per organ (hover, then click to explore) |
+| `web/index.html` | Friendly home page: 40-plus organs and glands grouped by body system (brain and nerves, head and neck, chest, digestive, urinary, reproductive and breast, glands, skin, bones and soft tissue, blood and lymph), with search and a benign/malignant colour key |
+| `web/atlas.js` | The organ atlas: 37 extra organs and glands described as simple 3D shapes, each with benign and malignant conditions, growth models, size cut-offs, two-level study notes and sources |
 | `web/explore.html` + `web/brain.glb` + `web/medinfo.js` | Organ explorer: condition, growth, size and diameter, view and slicing, study notes and a real case study (`explore.html#kidney` opens the kidney, and so on) |
 | `web/scan.html` | **Scan Lab**: open a DICOM folder, NIfTI file, image stack, single photo or link; watch it rebuilt slice by slice (axial, coronal, sagittal and a 3D volume) and, for brain MRI, run the trained detector in the browser with a heat map |
 | `web/model/` | Where the detector files from the notebook go (see `web/model/README.md`) |
@@ -123,7 +124,21 @@ python3 -m http.server 8000      # then open http://localhost:8000 (home page) a
   measured from any scan. Measuring a real tumour's extent would need a 3D segmentation model (for example a
   U-Net trained on the BraTS dataset for brain tumours), not the 2D classifier in the notebook.
 
-## 4. Scan Lab (`web/scan.html`)
+## 4. Organs, glands and benign vs malignant
+
+Every organ page (`explore.html#<organ>`, or `#<organ>/<condition>`) offers at least one benign and one malignant
+condition, each marked with a badge: **Benign**, **Malignant (cancer)**, **In between / can be either** (e.g. GIST,
+thymoma, phaeochromocytoma, giant cell tumour of bone) or **Not a tumour** (stones, reactive nodes, caruncle).
+
+* 42 organs in total (the original 5 plus 37 from `atlas.js`), 104 conditions. The pituitary and pancreatic islets
+  link to the existing brain and pancreas models.
+* Size notes use the published cut-offs where size matters (AJCC 8 T categories, FIGO, ESE adrenal, ATA thyroid
+  nodule, ENETS appendiceal NET, ESGAR gallbladder polyp, Miettinen GIST risk, COMS uveal melanoma). Where staging
+  is by depth or spread instead, the note says so. Skin melanoma reports a simulated Breslow thickness.
+* Small organs (under 10 cm) get proportionally thinner slices; larger ones keep the 1.5–2.5 cm range.
+* Real patient case studies exist for the original conditions; cases for the new organs are still to come.
+
+## 5. Scan Lab (`web/scan.html`)
 
 * **Inputs:** uncompressed DICOM (a folder from a hospital CD, single- or multi-frame), NIfTI-1 (`.nii`, `.nii.gz`),
   a numbered stack of PNG/JPG slices, a single photo, or a direct link (only works if the host allows cross-site

@@ -19,7 +19,10 @@
   .back:hover, .back:focus-visible { background:var(--tint); outline:none; }
   .bar h1 { font-size:22px; margin:0; font-weight:900; letter-spacing:-.01em; display:flex; align-items:center; gap:8px; }
   .bar h1 .dot { width:14px; height:14px; border-radius:50%; background:var(--accent); }
-  .organs { display:flex; gap:6px; margin-left:auto; flex-wrap:wrap; }
+  .organpick { margin-left:auto; width:auto; max-width:260px; font-weight:800; border:2px solid var(--accent); background:var(--tint); border-radius:999px; padding:6px 12px; font-size:14px; }
+  .badge { display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:800; border-radius:999px; padding:3px 10px; margin-top:8px; }
+  .badge::before { content:''; width:9px; height:9px; border-radius:50%; background:currentColor; }
+  h2 .badge, h3 .badge { margin:0 0 0 6px; font-size:12px; vertical-align:middle; }
   .level { width:auto; }
   .level button { width:auto; padding:6px 12px; font-size:13.5px; }
   .organs button { width:auto; padding:6px 12px; font-size:13.5px; font-weight:800; background:var(--bg); color:var(--muted); border:2px solid transparent; border-radius:999px; }
@@ -107,7 +110,7 @@
 <header class="bar">
   <a class="back" href="index.html">← All organs</a>
   <h1><span class="dot"></span><span id="organTitle">Brain</span></h1>
-  <div class="organs" id="organs" aria-label="Switch organ"></div>
+  <select class="organpick" id="organs" aria-label="Choose an organ"></select>
   <div class="seg level" role="group" aria-label="Reading level"><button id="lvSimple">Simple</button><button id="lvMed">Med student</button></div>
 </header>
 <div class="app">
@@ -118,6 +121,7 @@
       <h2><span class="n" style="background:#ef5a44">1</span>What's going on?</h2>
       <p class="lead">Pick a condition to see where it starts.</p>
       <select id="cond" aria-label="Condition"></select>
+      <div id="behav"></div>
       <div id="brainOnly">
         <div class="row" style="margin-top:8px">
           <button class="ghost" id="mock">Try a mock AI prediction</button>
@@ -167,6 +171,7 @@
         <div class="ctl">
           <span>Slice thickness</span><output id="thickO">2.0 cm</output>
           <input id="thick" type="range" min="1.5" max="2.5" step="0.1" value="2.0" aria-label="Slice thickness in centimetres">
+          <small id="thickNote" class="s" style="display:block;color:var(--muted)"></small>
         </div>
         <div class="ctl">
           <span>Space between slices</span><output id="gapO">3.0 cm</output>
@@ -210,7 +215,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PARTS as MED_PARTS, CONDITIONS as MED_COND, sizeNote, SIZE_SOURCES, CASES, GROWTH, REFERENCES, SIMPLE_PARTS, SIMPLE_CONDITIONS } from './medinfo.js?v=5';
+import { PARTS as MED_PARTS, CONDITIONS as MED_COND, sizeNote, SIZE_SOURCES, CASES, GROWTH, REFERENCES, SIMPLE_PARTS, SIMPLE_CONDITIONS } from './medinfo.js?v=6';
+import { ATLAS, EXTRA, GROUPS, LINKS, BEHAVIOUR, BEHAV_EXISTING } from './atlas.js?v=1';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const $ = id => document.getElementById(id);
@@ -537,8 +543,100 @@ const ORGANS = {
   },
 };
 
+// ---------------------------------------------------------------------------------------
+// Organs from atlas.js: shapes described as blobs, tubes and boxes (centimetres)
+// ---------------------------------------------------------------------------------------
+function specGeo(sp) {
+  if (Array.isArray(sp)) return sp.length === 1 ? specGeo(sp[0]) : merged(...sp.map(specGeo));
+  let g;
+  if (sp.t === 'blob') {
+    const ry = sp.r[1];
+    g = organic(sp.r, { detail: sp.detail ?? 16, bump: sp.bump ?? 0.03, phase: sp.ph ?? 0, deform: (x, y, z) => {
+      if (sp.taper) { const k = 1 - sp.taper * (y / ry); x *= k; z *= k; }
+      if (sp.bend) { x += sp.bend[0] * y * y; z += (sp.bend[1] || 0) * x * x; }
+      if (sp.flat && z < 0) z *= sp.flat;
+      return [x, y, z];
+    } });
+    if (sp.rot) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...sp.rot.map(d => d * Math.PI / 180))));
+    g.translate(...sp.at); g.computeVertexNormals();
+  } else if (sp.t === 'tube') {
+    const r = sp.r;
+    const rFn = typeof r === 'number' ? () => r : r.length === 2 ? t => r[0] + (r[1] - r[0]) * t
+      : t => { const q = t * (r.length - 1), i = Math.min(r.length - 2, Math.floor(q)), f = q - i; return r[i] + (r[i + 1] - r[i]) * (f * f * (3 - 2 * f)); };
+    g = tubeVar(sp.pts, rFn, { rad: sp.rad ?? 22, seg: sp.seg ?? 56, bump: sp.bump ?? 0.02, aspect: sp.aspect ?? 1, t0: sp.t0 ?? 0, t1: sp.t1 ?? 1, phase: sp.ph ?? 0 });
+  } else if (sp.t === 'box') {
+    g = new THREE.BoxGeometry(...sp.size, 8, 4, 8);
+    g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g);
+    g.translate(...sp.at); g = fixWinding(g);
+  }
+  return g;
+}
+function buildSpec(def) {
+  const parts = {};
+  def.parts.forEach((p, i) => {
+    let geo = specGeo(p.geo);
+    if (!geo.index) geo = mergeVertices(geo);
+    if (p.mot) mottle(geo, p.mot, 0, 1.6, i + 1);
+    parts[p.name] = { geo, color: p.color, cap: p.cap, layer: i, label: p.label };
+  });
+  return { parts };
+}
+const BEHAV = {};                                    // 'organ/cond' -> [code, note]
+Object.assign(BEHAV, BEHAV_EXISTING);
+for (const [key, def] of Object.entries(ATLAS)) {
+  const conditions = { overview: { label: 'Overview (no condition)' } };
+  for (const [ck, c] of Object.entries(def.conditions)) {
+    conditions[ck] = { ...c, growth: { stretch: [1, 1, 1], ...c.growth } };
+    BEHAV[`${key}/${ck}`] = [c.b, c.bn];
+  }
+  ORGANS[key] = { label: def.label, axis: def.axis, view: def.view, note: def.note, build: () => buildSpec(def), conditions };
+}
+// Notes, growth, sources and size rules for atlas conditions (and the benign extras on the original organs)
+const ATLAS_SIZE = {};
+function mergeInfo(key, partsInfo, conds) {
+  MED_PARTS[key] = MED_PARTS[key] || {}; SIMPLE_PARTS[key] = SIMPLE_PARTS[key] || {}; MED_COND[key] = MED_COND[key] || {};
+  for (const [n, e] of Object.entries(partsInfo || {})) {
+    MED_PARTS[key][n] = { title: e.t, sub: e.s, key: e.k, sections: [] };
+    SIMPLE_PARTS[key][n] = { sub: e.ss, key: e.sk };
+  }
+  for (const [ck, e] of Object.entries(conds)) {
+    const k = `${key}/${ck}`;
+    MED_COND[key][ck] = { title: e.t, sub: e.s, key: e.k, sections: e.x || [] };
+    SIMPLE_CONDITIONS[k] = { sub: e.ss, key: e.sk, grows: e.sg };
+    GROWTH[k] = e.g; REFERENCES[k] = e.src || [];
+    ATLAS_SIZE[k] = e.size || e.depth;
+    const s0 = (e.src || []).find(([, u]) => u);
+    if (s0 && (e.size?.cuts || e.depth)) SIZE_SOURCES[k] = s0;
+  }
+}
+for (const [key, def] of Object.entries(ATLAS)) mergeInfo(key, def.info.parts, def.info.conds);
+for (const [key, ex] of Object.entries(EXTRA)) {
+  for (const [ck, c] of Object.entries(ex.conditions)) ORGANS[key].conditions[ck] = { ...c, growth: { stretch: [1, 1, 1], ...c.growth } };
+  mergeInfo(key, null, ex.conds);
+}
+// Size note: the original rules first, then the atlas cut-offs. Melanoma uses depth below the skin surface.
+function sizeNoteAll(o, c, d, count, m) {
+  const a = sizeNote(o, c, d, count); if (a) return a;
+  const r = ATLAS_SIZE[`${o}/${c}`]; if (!r) return '';
+  if (r.text) return r.text;
+  if (r.top != null && m) {
+    const depthMM = Math.max(0, (r.top - ((m.union.min.y - organ.offset.y) * CM)) * 10);
+    const hit = r.cuts.find(([lim]) => round1(depthMM) <= lim);
+    return `Simulated Breslow thickness about ${depthMM.toFixed(1)} mm: ${hit ? hit[1] : ''} ${r.label}.`;
+  }
+  const hit = r.cuts.find(([lim]) => d <= lim);
+  return hit ? `${hit[1]} (${r.label})` : '';
+}
+function behavBadge(k = `${S.organ}/${S.cond}`, st = '') {
+  const b = BEHAV[k]; if (!b || !BEHAVIOUR[b[0]]) return '';
+  const B = BEHAVIOUR[b[0]];
+  return `<span class="badge" style="${st}color:${B.c};background:${B.bg}">${esc(b[1] || B.label)}</span>`;
+}
+const SHORT = { B: 'benign', M: 'cancer', E: 'in between', N: 'not a tumour' };
+
 const THEME = { brain: ['#6f55ad', '#efe9fb'], kidney: ['#a63a31', '#fbe4e0'], liver: ['#8e3b33', '#f7e1dc'],
                 lungs: ['#b25a60', '#fde6e8'], pancreas: ['#9c6a34', '#fcefdc'] };   // matches the home page cards
+for (const [k, d] of Object.entries(ATLAS)) THEME[k] = d.theme;
 const CLASSES = ["glioma", "meningioma", "notumor", "pituitary"];   // same order as the notebook
 
 // ---------------------------------------------------------------------------------------
@@ -626,7 +724,7 @@ function setupBrain(root) {
 function selectOrgan(key, keepCond) {
   const def = ORGANS[key];
   S.organ = key;
-  document.querySelectorAll('#organs button').forEach(b => b.classList.toggle('on', b.dataset.k === key));
+  $('organs').value = key;
   $('organTitle').textContent = def.label; document.title = `${def.label} · NeuroLens`;
   document.documentElement.style.setProperty('--accent', THEME[key][0]);
   document.documentElement.style.setProperty('--tint', THEME[key][1]);
@@ -651,14 +749,24 @@ function selectOrgan(key, keepCond) {
   delete $('info').dataset.pin;
   $('foot').textContent = `${def.note} Drawn at 1 unit = ${CM.toFixed(1)} cm.`;
   buildLegend();
+  setThickRange();
   makeMassSlots();
   applyCondition();
   if (S.sliced) { buildSlices(); frameSliced(); } else frameWhole();
 }
 
+function setThickRange() {
+  const size = organ.box.getSize(V()), longest = Math.max(size.x, size.y, size.z) * CM;
+  let lo = 1.5, hi = 2.5, step = 0.1;
+  if (longest < 10) { lo = Math.max(0.1, +(longest / 10).toFixed(1)); hi = Math.max(lo + 0.2, +(longest / 6).toFixed(1)); step = lo < 0.5 ? 0.05 : 0.1; }
+  const t = $('thick'); t.min = lo; t.max = hi; t.step = step;
+  if (S.thick < lo || S.thick > hi) S.thick = +((lo + hi) / 2).toFixed(2);
+  t.value = S.thick; $('thickO').textContent = S.thick.toFixed(S.thick < 1 ? 2 : 1) + ' cm';
+  $('thickNote').textContent = longest < 10 ? `This organ is small (about ${longest.toFixed(1)} cm), so slices are ${lo}–${hi} cm.` : '';
+}
 function fillConditions() {
   const def = ORGANS[S.organ];
-  $('cond').innerHTML = Object.entries(def.conditions).map(([k, c]) => `<option value="${k}">${esc(c.label)}</option>`).join('');
+  $('cond').innerHTML = Object.entries(def.conditions).map(([k, c]) => { const b = BEHAV[`${S.organ}/${k}`]; return `<option value="${k}">${esc(c.label)}${b ? ` (${SHORT[b[0]]})` : ''}</option>`; }).join('');
   $('cond').value = S.cond;
 }
 
@@ -821,6 +929,7 @@ function drawTag(sp, text, style) {
 // ------------------------------- whole-organ colouring ---------------------------------
 function applyCondition() {
   const c = cond(); if (!c) return;
+  $('behav').innerHTML = behavBadge();
   const lit = new Set(c.parts || []), hasMass = !!c.growth, plain = !c.parts && !hasMass;
   for (const [name, { mesh, base }] of parts) {
     const m = mesh.material;
@@ -1005,7 +1114,7 @@ function ranges(nums) {
 
 function readout() {
   const c = cond(), g = c?.growth, m = measure();
-  $('scale').textContent = S.sliced && slices.length ? `${slices.length} slices × ${S.thick.toFixed(1)} cm` : '';
+  $('scale').textContent = S.sliced && slices.length ? `${slices.length} slices × ${S.thick.toFixed(S.thick < 1 ? 2 : 1)} cm` : '';
   if (!g || !m) {
     $('dia').textContent = '—'; $('diaL').textContent = 'Greatest dimension';
     $('readout').textContent = c && c.parts && !g ? 'No mass for this condition.' : 'Choose a condition to show a simulated mass.';
@@ -1016,7 +1125,7 @@ function readout() {
   $('diaL').textContent = stones ? 'Largest stone: greatest dimension' : multi ? 'Largest mass: greatest dimension' : 'Greatest dimension (used for staging)';
   $('dia').innerHTML = `${fmt(d)}${multi ? `<small>${m.count} ${stones ? (m.count === 1 ? 'stone' : 'stones') : (m.count === 1 ? 'mass' : 'masses')}</small>` : ''}`;
   let txt = `Longest axial diameter ${fmt(axial)} (as measured on CT/MRI); volume ${vol < 10 ? vol.toFixed(1) : vol.toFixed(0)} cm³.`;
-  const note = sizeNote(S.organ, S.cond, round1(d), m.count), src = SIZE_SOURCES[`${S.organ}/${S.cond}`];
+  const note = sizeNoteAll(S.organ, S.cond, round1(d), m.count, m), src = SIZE_SOURCES[`${S.organ}/${S.cond}`];
   if (note) txt += `<br><i>${esc(note)}</i>${src ? ` <a href="${src[1]}" target="_blank" rel="noopener" title="${esc(src[0])}" style="font-size:12px">Source</a>` : ''}`;
   if (S.sliced && slices.length) {
     const hit = slices.filter(s => s.hasMass).map(s => s.label).sort((p, q) => p - q);
@@ -1125,14 +1234,14 @@ function condEntry() {
     REFERENCES.core.map(t => `<li>${esc(t)}</li>`).join('');
   return { ...med, sections: [...(med.sections || []), ['How it grows and spreads', GROWTH[ckey()] || []]], refHTML };
 }
-function notesHTML(e, extra = '') {
-  return `<h2>${esc(e.title)}</h2><p class="s">${esc(e.sub)}</p>${extra}<h3>${S.level === 'simple' ? 'In short' : 'Key points'}</h3>${list(e.key)}` +
+function notesHTML(e, extra = '', badge = '') {
+  return `<h2>${esc(e.title)}${badge}</h2><p class="s">${esc(e.sub)}</p>${extra}<h3>${S.level === 'simple' ? 'In short' : 'Key points'}</h3>${list(e.key)}` +
     (e.sections || []).filter(([, b]) => b && b.length).map(([h, b]) => `<h3>${esc(h)}</h3>${list(b)}`).join('') +
     (e.refHTML ? `<h3>References and further reading</h3><ul class="refs">${e.refHTML}</ul>` : '');
 }
 function massLine() {
   const m = measure(); if (!m) return '';
-  const note = sizeNote(S.organ, S.cond, round1(m.best.d), m.count), src = SIZE_SOURCES[`${S.organ}/${S.cond}`];
+  const note = sizeNoteAll(S.organ, S.cond, round1(m.best.d), m.count, m), src = SIZE_SOURCES[`${S.organ}/${S.cond}`];
   return `<p><b>Simulated size:</b> greatest dimension ${fmt(m.best.d)}, longest axial diameter ${fmt(m.best.axial)}${m.count > 1 ? ` (largest of ${m.count})` : ''}.` +
     `${note ? ' ' + esc(note) : ''}${src ? ` <a href="${src[1]}" target="_blank" rel="noopener">Source: ${esc(src[0])}</a>` : ''}</p>`;
 }
@@ -1153,7 +1262,7 @@ function select(name) {
   $('info').dataset.pin = name;
   if (name === 'Mass') {
     const e = condEntry(); if (!e) return;
-    $('info').innerHTML = notesHTML(e, massLine()) + caseHTML() + '<p class="hint" style="margin-top:8px">The 3D mass is simulated for teaching; its shape and size are not from a scan.</p>';
+    $('info').innerHTML = notesHTML(e, massLine(), behavBadge()) + caseHTML() + '<p class="hint" style="margin-top:8px">The 3D mass is simulated for teaching; its shape and size are not from a scan.</p>';
     return;
   }
   const p = parts.get(name); if (!p) return;
@@ -1164,7 +1273,7 @@ function select(name) {
 function hoverHTML(name) {
   if (name === 'Mass') {
     const e = condEntry(), m = measure(); if (!e) return '';
-    return `<h3>${esc(e.title)} <span style="font-weight:400;color:var(--muted)">(simulated)</span></h3>` +
+    return `<h3>${esc(e.title)} <span style="font-weight:400;color:var(--muted)">(simulated)</span></h3>${behavBadge(undefined, 'margin:0 0 6px;')}` +
       (m ? `<div class="m">${fmt(m.best.d)}${m.count > 1 ? ` · ${m.count} ${S.cond.includes('stone') ? 'stones' : 'masses'}` : ''}</div>` : '') +
       list(e.key.slice(0, 3)) + (CASES[`${S.organ}/${S.cond}`] ? `<div class="k"><b>Case study:</b> ${esc(CASES[`${S.organ}/${S.cond}`].points[0])}</div>` : '') +
       '<div class="k">Click for full notes, staging and the case study.</div>';
@@ -1217,8 +1326,8 @@ renderer.domElement.addEventListener('pointermove', e => {
 renderer.domElement.addEventListener('pointerleave', () => { tip.style.display = 'none'; hovered = null; });
 
 // ------------------------------- controls ----------------------------------------------
-$('organs').innerHTML = Object.entries(ORGANS).map(([k, o]) => `<button data-k="${k}">${o.label}</button>`).join('');
-document.querySelectorAll('#organs button').forEach(b => b.onclick = () => { stopPlay(); selectOrgan(b.dataset.k); });
+$('organs').innerHTML = GROUPS.map(g => `<optgroup label="${esc(g.title)}">` + g.organs.filter(k => ORGANS[k]).map(k => `<option value="${k}">${esc(ORGANS[k].label)}</option>`).join('') + '</optgroup>').join('');
+$('organs').onchange = () => { stopPlay(); selectOrgan($('organs').value); };
 $('cond').onchange = e => { setCondition(e.target.value); if (S.organ === 'brain') showBars(null, 'Manual selection.'); };
 $('mock').onclick = () => usePrediction(mockPrediction(), 'Mock prediction (random numbers, no model).');
 $('json').onchange = async e => {
@@ -1264,7 +1373,7 @@ const setLayout = l => { S.layout = l; S.focus = -1; $('lTray').classList.toggle
 $('lTray').onclick = () => setLayout('tray');
 $('lRow').onclick = () => setLayout('row');
 $('axis').onchange = e => { S.axis = e.target.value; S.focus = -1; buildSlices(); frameSliced(); };
-$('thick').oninput = e => { S.thick = +e.target.value; $('thickO').textContent = S.thick.toFixed(1) + ' cm'; S.focus = -1; buildSlices(); frameSliced(); };
+$('thick').oninput = e => { S.thick = +e.target.value; $('thickO').textContent = S.thick.toFixed(S.thick < 1 ? 2 : 1) + ' cm'; S.focus = -1; buildSlices(); frameSliced(); };
 $('gap').oninput = e => { S.gap = +e.target.value; $('gapO').textContent = S.gap.toFixed(1) + ' cm'; layoutSlices(); if (S.focus >= 0) focusSlice(S.focus); else frameSliced(); };
 
 // ------------------------------- start -------------------------------------------------

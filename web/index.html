@@ -35,7 +35,7 @@
 </header>
 <section class="hero">
   <h1>Peek inside the body, <span>one slice at a time.</span></h1>
-  <p>Pick an organ below. You can grow a pretend tumour or kidney stone, measure it, slice the organ open like a pathology lab, and read short notes and real patient stories. No sign-up, no exams, just exploring.</p>
+  <p>Pick any of 40-plus organs and glands below. Grow a pretend tumour, see whether it is benign or cancer, measure it, slice the organ open like a pathology lab, and read short notes. No sign-up, no exams, just exploring.</p>
 </section>
 
 <style>
@@ -56,10 +56,33 @@
   .go::after { content:"→"; transition:transform .18s ease; }
   .organ:hover .go::after { transform:translateX(5px); }
 </style>
-<section class="grid" id="organs" aria-label="Choose an organ"></section>
+<style>
+  .tools { max-width:1180px; margin:22px auto 0; padding:0 20px; display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; }
+  .tools input { flex:1 1 260px; border:2px solid var(--line); border-radius:14px; padding:10px 14px; font:inherit; font-size:16px; background:#fff; }
+  .tools input:focus { outline:none; border-color:var(--ink); }
+  .key { display:flex; flex-wrap:wrap; gap:8px; font-size:13.5px; font-weight:700; color:var(--soft); }
+  .key span, .tags span { display:inline-flex; align-items:center; gap:5px; }
+  .key span::before, .tags span::before { content:""; width:9px; height:9px; border-radius:50%; background:var(--b, #aab); flex:none; }
+  .jump { max-width:1180px; margin:12px auto 0; padding:0 20px; display:flex; flex-wrap:wrap; gap:6px; }
+  .jump a { font-size:13.5px; font-weight:800; text-decoration:none; background:#fff; border:2px solid var(--line); border-radius:999px; padding:4px 12px; color:var(--soft); }
+  .jump a:hover, .jump a:focus-visible { border-color:var(--ink); color:var(--ink); outline:none; }
+  .group { max-width:1180px; margin:30px auto 0; padding:0 20px; scroll-margin-top:12px; }
+  .group h2.gt { font-size:26px; font-weight:900; margin:0; letter-spacing:-.01em; }
+  .group p.gb { margin:2px 0 0; color:var(--soft); }
+  .group .grid { margin:14px 0 0; padding:0; }
+  .group .organ { min-height:290px; }
+  .empty { max-width:1180px; margin:30px auto; padding:0 20px; color:var(--soft); display:none; }
+</style>
+<div class="tools">
+  <input id="find" type="search" placeholder="Search an organ, gland or condition (e.g. thyroid, melanoma, fibroid)" aria-label="Search organs and conditions">
+  <div class="key" aria-label="Colour key"><span style="--b:#2f8f5b">Benign</span><span style="--b:#c2412d">Malignant (cancer)</span><span style="--b:#b77a12">In between</span><span style="--b:#8790a3">Not a tumour</span></div>
+</div>
+<nav class="jump" id="jump" aria-label="Jump to a group"></nav>
+<div id="groups"></div>
+<p class="empty" id="empty">Nothing matches that search yet. Try another word, like “kidney” or “cancer”.</p>
 
 <style>
-  .lab { max-width:1180px; margin:22px auto 0; padding:0 20px; }
+  .lab { max-width:1180px; margin:34px auto 0; padding:0 20px; }
   .lab a { display:grid; grid-template-columns:auto 1fr auto; gap:18px; align-items:center; background:#1f242b; color:#eef2f8; border-radius:22px; padding:18px 22px; text-decoration:none;
            border:2px solid #1f242b; transition:transform .18s ease, box-shadow .18s ease; }
   .lab a:hover, .lab a:focus-visible { transform:translateY(-4px); box-shadow:0 14px 30px rgba(36,48,74,.22); outline:none; }
@@ -95,7 +118,7 @@
 <section class="how" id="how">
   <h2>How it works</h2>
   <div class="steps">
-    <div class="step"><div class="n" style="background:#ef5a44">1</div><h3>Pick a condition</h3><p>A brain tumour, kidney stones, gallstones, lung nodules and more. Each organ has a few to choose from.</p></div>
+    <div class="step"><div class="n" style="background:#ef5a44">1</div><h3>Pick a condition</h3><p>Each organ has a benign example and a cancer (plus a few in-between ones), each marked with a coloured badge.</p></div>
     <div class="step"><div class="n" style="background:#f0a429">2</div><h3>Watch it grow</h3><p>Drag the slider or press play. The white mass grows from a few millimetres to full size.</p></div>
     <div class="step"><div class="n" style="background:#3aa17e">3</div><h3>Measure it</h3><p>A yellow ruler shows the longest line across it, the number doctors use to stage a tumour.</p></div>
     <div class="step"><div class="n" style="background:#4b7bd8">4</div><h3>Slice it open</h3><p>Cut the organ into 1.5–2.5 cm slices and see exactly which ones the mass reaches.</p></div>
@@ -118,9 +141,8 @@
 </section>
 <footer><span>NeuroLens · a student project for learning anatomy and how tumours grow</span><span>Made with Three.js · <a href="https://github.com/itsmeJesss/NeuroLens">Code on GitHub</a></span></footer>
 
-<script>
-{
-  // Friendly drawings of each organ (simple shapes, not medical illustrations)
+<script type="module">
+import { ATLAS, GROUPS, LINKS, BEHAVIOUR } from './atlas.js?v=1';
   const ART = {
     brain: `<svg viewBox="0 0 200 120"><path d="M52 92c-18 0-30-12-28-28 1-12 9-19 18-21 2-14 15-24 30-22 8-10 25-12 37-4 12-6 28-2 35 10 14 1 25 13 23 28 6 6 8 15 4 23-4 9-13 14-23 14H52z" fill="#b9a3e3" stroke="#6f55ad" stroke-width="4" stroke-linejoin="round"/>
       <path d="M70 45c8 4 10 12 4 18M104 32c-4 10 4 16 12 14M140 46c-10 2-12 12-6 18M96 66c6-6 18-6 22 2M60 76c10-2 18 2 22 8M128 82c4-6 14-8 20-2" fill="none" stroke="#6f55ad" stroke-width="3.5" stroke-linecap="round"/>
@@ -137,22 +159,79 @@
     pancreas: `<svg viewBox="0 0 200 120"><path d="M30 60c-8 20 10 40 30 34 14-4 18-16 34-20 22-6 50 2 76-10 14-6 18-20 8-26-10-6-26 2-44 4-22 2-44-8-66-4-18 4-30 10-38 22z" fill="#e6b179" stroke="#9c6a34" stroke-width="4" stroke-linejoin="round"/>
       <path d="M44 66c30-10 70-8 120-24" fill="none" stroke="#f3d77a" stroke-width="4" stroke-linecap="round"/><path d="M26 30c-14 18-14 50 6 68" fill="none" stroke="#d99a92" stroke-width="9" stroke-linecap="round" opacity=".8"/></svg>`,
   };
-  const ORGANS = [
-    { k: 'brain', name: 'Brain', c: '#6f55ad', tint: '#e5dcfa', text: 'Your control centre: thinking, memory, movement and senses.', tags: ['Glioma', 'Meningioma', 'Pituitary'] },
-    { k: 'kidney', name: 'Kidney', c: '#a63a31', tint: '#fbdcd7', text: 'Cleans your blood and makes urine; the two kidneys filter about 180 litres a day.', tags: ['Kidney stones', 'Kidney cancer'] },
-    { k: 'liver', name: 'Liver', c: '#8e3b33', tint: '#f6d8d2', text: 'Your chemical factory: stores energy, makes bile, cleans the blood.', tags: ['Liver cancer', 'Metastases', 'Gallstones'] },
-    { k: 'lungs', name: 'Lungs', c: '#b25a60', tint: '#fde1e3', text: 'Swap the air you breathe: oxygen in, carbon dioxide out.', tags: ['Lung nodule', 'Central tumour', 'Metastases'] },
-    { k: 'pancreas', name: 'Pancreas', c: '#9c6a34', tint: '#fbe8cf', text: 'Makes digestive juices and insulin to keep blood sugar steady.', tags: ['Head tumour', 'Neuroendocrine tumour'] },
-  ];
-  document.getElementById('organs').innerHTML = ORGANS.map(o => `
-    <a class="organ" href="explore.html#${o.k}" style="--c:${o.c};--tint:${o.tint}" aria-label="Explore the ${o.name.toLowerCase()}">
-      ${ART[o.k]}
-      <h2>${o.name}</h2>
-      <p>${o.text}</p>
-      <div class="tags">${o.tags.map(t => `<span>${t}</span>`).join('')}</div>
-      <div class="go">Explore</div>
-    </a>`).join('');
+const BCOL = { B: '#2f8f5b', M: '#c2412d', E: '#b77a12', N: '#8790a3' };
+// The original five organs (hand-drawn pictures)
+const CLASSIC = {
+  brain: { name: 'Brain', c: '#6f55ad', tint: '#e5dcfa', text: 'Your control centre: thinking, memory, movement and senses.', tags: [['Glioma', 'M'], ['Meningioma', 'B'], ['Pituitary tumour', 'B']] },
+  kidney: { name: 'Kidney', c: '#a63a31', tint: '#fbdcd7', text: 'Cleans your blood and makes urine; the two kidneys filter about 180 litres a day.', tags: [['Kidney stones', 'N'], ['Angiomyolipoma', 'B'], ['Kidney cancer', 'M']] },
+  liver: { name: 'Liver', c: '#8e3b33', tint: '#f6d8d2', text: 'Your chemical factory: stores energy, makes bile, cleans the blood.', tags: [['Haemangioma', 'B'], ['Liver cancer', 'M'], ['Metastases', 'M'], ['Gallstones', 'N']] },
+  lungs: { name: 'Lungs', c: '#b25a60', tint: '#fde1e3', text: 'Swap the air you breathe: oxygen in, carbon dioxide out.', tags: [['Hamartoma', 'B'], ['Lung nodule', 'M'], ['Central tumour', 'M'], ['Metastases', 'M']] },
+  pancreas: { name: 'Pancreas', c: '#9c6a34', tint: '#fbe8cf', text: 'Makes digestive juices and insulin to keep blood sugar steady.', tags: [['Serous cystadenoma', 'B'], ['Head tumour', 'M'], ['Neuroendocrine tumour', 'M']] },
+};
+// A simple picture drawn from the organ's 3D shape description (front view)
+const hex = n => '#' + n.toString(16).padStart(6, '0');
+const shade = (n, k) => { const r = (n >> 16) * k, g = ((n >> 8) & 255) * k, b = (n & 255) * k; return `rgb(${r | 0},${g | 0},${b | 0})`; };
+function shapes(geo, out) { (Array.isArray(geo) ? geo : [geo]).forEach(g => out.push(g)); return out; }
+function artFor(def) {
+  const items = [];
+  def.parts.forEach(p => shapes(p.geo, []).forEach(g => items.push({ g, p })));
+  const zOf = g => g.t === 'tube' ? g.pts.reduce((t, q) => t + q[2], 0) / g.pts.length : g.at[2];
+  items.forEach((it, i) => { it.z = zOf(it.g); it.i = i; });
+  items.sort((a, b) => (a.z < -1.5 && b.z >= -1.5) ? -1 : (b.z < -1.5 && a.z >= -1.5) ? 1 : a.i - b.i);   // things well behind are drawn first
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  const ext = (x, y, r) => { x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); y0 = Math.min(y0, y - r); y1 = Math.max(y1, y + r); };
+  const dims = g => { let [rx, ry] = g.r; const rot = g.rot || [0, 0, 0]; if (Math.abs(rot[0]) > 45) ry = g.r[2]; if (Math.abs(rot[1]) > 45) rx = g.r[2]; return [rx, ry]; };
+  for (const { g } of items) {
+    if (g.t === 'blob') { const [rx, ry] = dims(g); ext(g.at[0], g.at[1], Math.max(rx, ry)); }
+    else if (g.t === 'tube') { const r = typeof g.r === 'number' ? g.r : Math.max(...g.r); g.pts.forEach(q => ext(q[0], q[1], r)); }
+    else if (g.t === 'box') ext(g.at[0], g.at[1], Math.max(g.size[0], g.size[1]) / 2);
+  }
+  const s = Math.min(180 / (x1 - x0), 104 / (y1 - y0)), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const X = x => 100 + (x - cx) * s, Y = y => 60 - (y - cy) * s;   // patient's left shown on the right, as if facing them
+  let svg = '';
+  for (const { g, p } of items) {
+    const f = hex(p.color), st = shade(p.color, 0.72);
+    if (g.t === 'blob') {
+      const [rx, ry] = dims(g), a = -(g.rot?.[2] || 0);
+      svg += `<ellipse cx="${X(g.at[0]).toFixed(1)}" cy="${Y(g.at[1]).toFixed(1)}" rx="${(rx * s).toFixed(1)}" ry="${(ry * s).toFixed(1)}" transform="rotate(${a} ${X(g.at[0]).toFixed(1)} ${Y(g.at[1]).toFixed(1)})" fill="${f}" stroke="${st}" stroke-width="2.5"/>`;
+    } else if (g.t === 'tube') {
+      const r = typeof g.r === 'number' ? g.r : g.r.reduce((a, b) => a + b, 0) / g.r.length;
+      const d = 'M' + g.pts.map(q => `${X(q[0]).toFixed(1)} ${Y(q[1]).toFixed(1)}`).join(' L');
+      svg += `<path d="${d}" fill="none" stroke="${st}" stroke-width="${(2 * r * s + 3).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${f}" stroke-width="${Math.max(1, 2 * r * s - 1).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    } else if (g.t === 'box') {
+      svg += `<rect x="${X(g.at[0] - g.size[0] / 2).toFixed(1)}" y="${Y(g.at[1] + g.size[1] / 2).toFixed(1)}" width="${(g.size[0] * s).toFixed(1)}" height="${Math.max(2, g.size[1] * s).toFixed(1)}" rx="3" fill="${f}" stroke="${st}" stroke-width="2"/>`;
+    }
+  }
+  return `<svg viewBox="0 0 200 120" aria-hidden="true">${svg}</svg>`;
 }
+const tagsHTML = tags => `<div class="tags">${tags.map(([t, b]) => `<span style="--b:${BCOL[b] || '#aab'}">${t}</span>`).join('')}</div>`;
+function card(k) {
+  if (k.startsWith('link:')) {
+    const L = LINKS[k.slice(5)];
+    return { html: `<a class="organ" href="${L.href}" style="--c:${L.theme[0]};--tint:${L.theme[1]}" aria-label="Explore the ${L.label.toLowerCase()}">${k === 'link:pituitary' ? ART.brain : ART.pancreas}<h2>${L.label}</h2><p>${L.blurb}</p>${tagsHTML(L.tags)}<div class="go">Explore</div></a>`, text: (L.label + ' ' + L.blurb + ' ' + L.tags.map(t => t[0]).join(' ')).toLowerCase() };
+  }
+  if (CLASSIC[k]) {
+    const o = CLASSIC[k];
+    return { html: `<a class="organ" href="explore.html#${k}" style="--c:${o.c};--tint:${o.tint}" aria-label="Explore the ${o.name.toLowerCase()}">${ART[k]}<h2>${o.name}</h2><p>${o.text}</p>${tagsHTML(o.tags)}<div class="go">Explore</div></a>`, text: (o.name + ' ' + o.text + ' ' + o.tags.map(t => t[0]).join(' ')).toLowerCase() };
+  }
+  const d = ATLAS[k], tags = Object.values(d.conditions).map(c => [c.label, c.b]);
+  return { html: `<a class="organ" href="explore.html#${k}" style="--c:${d.theme[0]};--tint:${d.theme[1]}" aria-label="Explore the ${d.label.toLowerCase()}">${artFor(d)}<h2>${d.label}</h2><p>${d.blurb}</p>${tagsHTML(tags)}<div class="go">Explore</div></a>`, text: (d.label + ' ' + d.blurb + ' ' + tags.map(t => t[0]).join(' ')).toLowerCase() };
+}
+const cards = {};
+document.getElementById('jump').innerHTML = GROUPS.map(g => `<a href="#g-${g.key}">${g.title}</a>`).join('');
+document.getElementById('groups').innerHTML = GROUPS.map(g => `<section class="group" id="g-${g.key}" aria-labelledby="h-${g.key}"><h2 class="gt" id="h-${g.key}">${g.title}</h2><p class="gb">${g.blurb}</p><div class="grid">` +
+  g.organs.map(k => { const c = card(k); cards[k] = c; return c.html.replace('<a class="organ"', `<a class="organ" data-k="${k}"`); }).join('') + '</div></section>').join('');
+document.getElementById('find').addEventListener('input', e => {
+  const q = e.target.value.trim().toLowerCase();
+  let any = false;
+  document.querySelectorAll('.group').forEach(sec => {
+    let n = 0;
+    sec.querySelectorAll('.organ').forEach(a => { const hit = !q || cards[a.dataset.k].text.includes(q); a.style.display = hit ? '' : 'none'; if (hit) n++; });
+    sec.style.display = n ? '' : 'none'; any ||= n > 0;
+  });
+  document.getElementById('jump').style.display = q ? 'none' : '';
+  document.getElementById('empty').style.display = any ? 'none' : 'block';
+});
 </script>
 </body>
 </html>
