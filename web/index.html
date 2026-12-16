@@ -62,7 +62,17 @@
   .measure .rest { font-size:13px; margin-top:4px; }
   main { position:relative; background:var(--stage); }
   canvas { display:block; }
-  #tip { position:absolute; pointer-events:none; background:rgba(255,255,255,.92); color:var(--ink); padding:3px 8px; border-radius:6px; font-size:12px; display:none; }
+  #tip { position:absolute; pointer-events:none; background:#fff; color:var(--ink); padding:10px 12px 9px; border-radius:10px; font-size:12.5px; line-height:1.4;
+         display:none; width:320px; max-width:calc(100% - 24px); box-shadow:0 8px 28px rgba(0,0,0,.35); border-top:3px solid var(--red); }
+  #tip h3 { font-size:14px; margin:0 0 2px; }
+  #tip .s { color:var(--muted); margin:0 0 6px; font-size:12px; }
+  #tip ul, .card ul { margin:0; padding-left:17px; }
+  #tip li, .card li { margin:2px 0; }
+  #tip .m { display:inline-block; background:#ffd84a; border-radius:6px; padding:1px 7px; font-weight:700; margin:0 0 6px; }
+  #tip .k { margin-top:6px; color:var(--muted); font-size:11.5px; }
+  .card h3 { font-size:11.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:10px 0 3px; }
+  .card .s { color:var(--muted); font-size:12.5px; margin:0 0 6px; }
+  .card { font-size:13px; }
   #load { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px; color:#c9ced3; text-align:center; padding:20px; }
   #load.hidden { display:none; }
   #scale { position:absolute; left:12px; bottom:10px; font-size:12px; color:#e6e9ec; background:rgba(0,0,0,.35); padding:3px 8px; border-radius:6px; }
@@ -144,8 +154,8 @@
     </div>
 
     <div>
-      <label class="h">Selected part</label>
-      <div class="card" id="info"><p class="hint">Click any part of the organ, or the white mass.</p></div>
+      <label class="h">Study notes</label>
+      <div class="card" id="info"><p class="hint">Hover over any part or the white mass for quick notes. Click to pin the full study notes here.</p></div>
     </div>
 
     <div>
@@ -166,6 +176,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { PARTS as MED_PARTS, CONDITIONS as MED_COND, sizeNote } from './medinfo.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const $ = id => document.getElementById(id);
@@ -232,7 +243,201 @@ const BLOBS = [1, 2, 3, 4, 5, 6].map(makeBlob), STONES = [1, 2, 3, 4, 5, 6].map(
 // Organ library. Each part: geometry (cm), colour, cut-face colour, label, function, conditions.
 // Each condition: parts to highlight, and a growth model (tumour, several masses, or stones).
 // ---------------------------------------------------------------------------------------
+// ---------------------------------------------------------------------------------------
+// More geometry helpers for realistic organs
+// ---------------------------------------------------------------------------------------
+// Make sure every closed mesh has outward-facing triangles (needed for the stencil cut faces).
+function fixWinding(g) {
+  const p = g.attributes.position, ix = g.index.array, a = V(), b = V(), c = V();
+  let vol = 0;
+  for (let i = 0; i < ix.length; i += 3) {
+    a.fromBufferAttribute(p, ix[i]); b.fromBufferAttribute(p, ix[i + 1]); c.fromBufferAttribute(p, ix[i + 2]);
+    vol += a.dot(b.clone().cross(c));
+  }
+  if (vol < 0) for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; }
+  g.index.needsUpdate = true; g.computeVertexNormals();
+  return g;
+}
+// Closed tube along a smooth curve with a radius that changes along its length.
+function tubeVar(pts, rFn, o = {}) {
+  const curve = new THREE.CatmullRomCurve3(pts.map(p => V(...p)), false, 'centripetal');
+  const seg = o.seg ?? 72, rad = o.rad ?? 24, asp = o.aspect ?? 1, bump = o.bump ?? 0.02, t0 = o.t0 ?? 0, t1 = o.t1 ?? 1;
+  const fr = curve.computeFrenetFrames(seg, false);
+  const pos = [], idx = [];
+  for (let i = 0; i <= seg; i++) {
+    const t = t0 + (t1 - t0) * i / seg, c = curve.getPointAt(t), r = rFn(t);
+    const k = Math.round(t * seg), N = fr.normals[Math.min(seg, k)], B = fr.binormals[Math.min(seg, k)];
+    for (let j = 0; j < rad; j++) {
+      const a = j / rad * Math.PI * 2;
+      const w = 1 + bump * Math.sin(a * 3 + t * 19 + (o.phase || 0)) * Math.sin(t * 27 + a);
+      const cx = Math.cos(a) * r * w, cy = Math.sin(a) * r * asp * w;
+      pos.push(c.x + N.x * cx + B.x * cy, c.y + N.y * cx + B.y * cy, c.z + N.z * cx + B.z * cy);
+    }
+  }
+  for (let i = 0; i < seg; i++) for (let j = 0; j < rad; j++) {
+    const a = i * rad + j, b = i * rad + (j + 1) % rad, c = (i + 1) * rad + j, d = (i + 1) * rad + (j + 1) % rad;
+    idx.push(a, c, b, b, c, d);
+  }
+  const s0 = pos.length / 3, e0 = curve.getPointAt(t0), e1 = curve.getPointAt(t1);
+  pos.push(e0.x, e0.y, e0.z, e1.x, e1.y, e1.z);
+  for (let j = 0; j < rad; j++) { idx.push(s0, j, (j + 1) % rad); idx.push(s0 + 1, seg * rad + (j + 1) % rad, seg * rad + j); }   // same winding as the walls
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  return fixWinding(g);
+}
+// Pull every vertex that lies outside the half-spaces (m . p <= d) back toward an interior
+// point c, so the mesh stays closed and gets a flat face along the cutting plane (lobes, fissures).
+function clampToward(src, c, cons) {
+  const g = src.clone(), p = g.attributes.position, v = V(), C = V(...c);
+  const planes = cons.map(([m, d]) => [V(...m).normalize(), d]);
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    for (let it = 0; it < 3; it++) for (const [m, d] of planes) {
+      const s = m.dot(v);
+      if (s > d) { const t = (d - m.dot(C)) / (s - m.dot(C)); v.sub(C).multiplyScalar(t).add(C); }
+    }
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+// Position/orient a geometry: put its +Z axis on the line from `at` toward `target`.
+function place(g, at, target, rotZ = 0) {
+  const d = new THREE.Object3D(); d.position.set(...at);
+  if (target) d.lookAt(...target);
+  d.rotateZ(rotZ); d.updateMatrix(); g.applyMatrix4(d.matrix); return g;
+}
+// Subtle colour variation per vertex (multiplied with the material colour).
+function mottle(g, amt = 0.12, speck = 0, f = 1.3, seed = 3) {
+  const p = g.attributes.position, col = new Float32Array(p.count * 3), v = V();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    let n = 0.5 + 0.25 * Math.sin(v.x * f + seed) * Math.sin(v.y * f * 1.3 + 1.1) + 0.25 * Math.sin(v.z * f * 1.7 + v.x * 0.7 + seed * 2);
+    let k = 1 - amt * n;
+    if (speck) { const h = Math.abs(Math.sin(v.x * 127.1 + v.y * 311.7 + v.z * 74.7) * 43758.5) % 1; if (h > 1 - speck) k *= 0.55; }
+    col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
+// ---------------------------------------------------------------------------------------
+// Organ library (all models in centimetres; +X = patient's left, +Y up, +Z front)
+// ---------------------------------------------------------------------------------------
 const BRAIN_LOBES = ["Frontal_L","Frontal_R","Parietal_L","Parietal_R","Temporal_L","Temporal_R","Occipital_L","Occipital_R"];
+
+function buildKidney() {
+  const H = [-1.5, 0, 0];                                  // renal sinus / hilum centre
+  const bean = (x, y, z) => { x += -0.055 * y * y; x += 1.8 * Math.exp(-(y * y) / 5.5) * smooth(0, 3, -x); z *= 1 - 0.12 * smooth(1, 3, x); return [x, y, z]; };
+  const pyr = [];
+  for (let i = 0; i < 7; i++) {
+    const s = -1 + 2 * i / 6, y = 4.1 * s, x = 1.15 - 0.9 * s * s - 0.055 * y * y;
+    const dir = V(...H).sub(V(x, y, 0)).normalize();
+    pyr.push({ at: [x, y, (i % 2 ? 0.35 : -0.35)], tip: V(x, y, 0).add(dir.multiplyScalar(1.15)) });
+  }
+  const pyramid = ({ at }) => place(organic([0.72, 0.72, 0.95], { detail: 8, bump: 0.01,
+    deform: (x, y, z) => { const s = 1 - 0.75 * smooth(-0.95, 0.95, z); return [x * s, y * s, z]; } }), at, H);
+  const T = i => pyr[i].tip.toArray();
+  return {
+    seeds: { s0: [-1.95, -0.3, 0], s1: T(5), s2: T(1), s3: T(6), s4: [-3.25, -4.2, 0.3] },
+    parts: {
+      Cortex: { geo: mottle(organic([3.0, 5.6, 2.0], { deform: bean, bump: 0.012 }), 0.1), color: 0x8f3a33, cap: 0xb9604f, layer: 0, label: 'Renal cortex' },
+      Medulla: { geo: merged(...pyr.map(pyramid)), color: 0x6c2421, cap: 0x5c1d1b, layer: 1, label: 'Renal pyramids (medulla)' },
+      Collecting: { geo: merged(organic([1.05, 1.5, 0.7], { at: [-1.95, -0.3, 0], bump: 0.01, detail: 10 }),
+          ...pyr.map(p => tubeVar([[-1.8, -0.2, 0], [(p.tip.x - 1.8) / 2, p.tip.y * 0.55, 0], p.tip.toArray()], t => 0.32 + 0.18 * t * t, { seg: 18, rad: 12, bump: 0 }))),
+        color: 0xe6d3ab, cap: 0xf1e4c6, layer: 2, label: 'Calyces and renal pelvis' },
+      Ureter: { geo: tubeVar([[-2.4, -1.1, 0], [-3.2, -4.0, 0.3], [-3.6, -8.0, 0.5], [-3.5, -11.5, 0.3]], t => 0.42 - 0.12 * t, { rad: 16 }), color: 0xd8c193, cap: 0xe5d3ad, layer: 3, label: 'Ureter' },
+      RenalArtery: { geo: tubeVar([[-2.1, 0.7, -0.45], [-4.6, 1.0, -0.7], [-7.5, 1.3, -0.9]], t => 0.36, { rad: 16 }), color: 0xb8322a, cap: 0x9c271f, layer: 4, label: 'Renal artery' },
+      RenalVein: { geo: tubeVar([[-2.1, -0.05, 0.55], [-4.6, 0.25, 0.75], [-7.5, 0.55, 0.95]], t => 0.48, { rad: 16 }), color: 0x3f5f9e, cap: 0x2f4c84, layer: 5, label: 'Renal vein' },
+      Adrenal: { geo: mottle(organic([1.7, 1.25, 0.5], { at: [-0.7, 6.25, -0.2], detail: 10, bump: 0.05,
+          deform: (x, y, z) => [x, y * (1 - 0.45 * smooth(-1.7, 1.7, x)) - 0.25 * x, z] }), 0.15), color: 0xd29a3c, cap: 0xc2852a, layer: 6, label: 'Adrenal gland' },
+    },
+  };
+}
+
+function buildLiver() {
+  const shape = (x, y, z) => {
+    const f = 1 - 0.72 * smooth(-4, 10, x);
+    y *= f; z *= 1 - 0.5 * smooth(-2, 10, x);
+    if (y < 0) y *= 0.5 * (1 - 0.45 * smooth(-0.2, 1, z / 7));    // flat visceral surface, sharp front edge
+    y += 1.3 * smooth(0, 10, x);                                     // left lobe rides higher
+    if (z < -3) x += 0.6 * Math.exp(-((x + 2.6) ** 2) / 3);          // groove for the IVC at the back
+    return [x, y, z];
+  };
+  const base = mottle(organic([11.5, 8.5, 8], { deform: shape, bump: 0.015, detail: 24 }), 0.14, 0, 0.8);
+  const gb = place(organic([1.45, 1.45, 3.3], { detail: 12, bump: 0.01,
+    deform: (x, y, z) => { const s = 1 + 0.4 * smooth(0, -3, z); return [x * s, y * s, z]; } }), [-2.7, -4.3, 2.8], [-2.4, -2.6, -1.5]);
+  const gd = V(-2.4, -2.6, -1.5).sub(V(-2.7, -4.3, 2.8)).normalize();   // gallbladder axis (fundus at the far end)
+  const seeds = [2.2, 1.0, 1.65, 0.2].map((s, i) => [`g${i}`, V(-2.7, -4.3, 2.8).addScaledVector(gd, -s).add(V(i % 2 ? 0.35 : -0.3, 0, 0)).toArray()]);
+  return {
+    seeds: Object.fromEntries(seeds),
+    parts: {
+      RightLobe: { geo: clampToward(base, [-6, 1, 0], [[[1, 0, 0], 2.35]]), color: 0x7f2d25, cap: 0xa9493d, layer: 0, label: 'Right lobe' },
+      LeftLobe: { geo: clampToward(base, [6, 1.5, 0.5], [[[-1, 0, 0], -2.65]]), color: 0x87322a, cap: 0xa04438, layer: 1, label: 'Left lobe' },
+      Gallbladder: { geo: gb, color: 0x5b8a45, cap: 0x86b067, layer: 2, label: 'Gallbladder' },
+      BileDuct: { geo: tubeVar([[-2.4, -2.9, 0.9], [-1.5, -3.6, 0.4], [-1.0, -6.5, 0.3], [-0.8, -10, 0.3]], t => 0.32, { rad: 12 }), color: 0x9fb34a, cap: 0xb9c968, layer: 3, label: 'Cystic and common bile duct' },
+      PortalVein: { geo: tubeVar([[0.6, -10, -1.2], [-0.2, -6, -1.6], [-1.0, -3.4, -2.2], [-3.5, -1.8, -2.6]], t => 0.75 - 0.15 * t, { rad: 16 }), color: 0x6f4c8f, cap: 0x5c3d78, layer: 4, label: 'Portal vein' },
+      IVC: { geo: tubeVar([[-2.7, -11, -6.0], [-2.7, 0, -6.4], [-2.5, 9.5, -5.6]], t => 1.1, { rad: 18 }), color: 0x3f5f9e, cap: 0x2f4c84, layer: 5, label: 'Inferior vena cava' },
+    },
+  };
+}
+
+function buildLungs() {
+  const lung = side => (x, y, z) => {
+    const t = y / 12.5;
+    const taper = 0.38 + 0.62 * (1 - smooth(0.1, 1, t));
+    x *= taper; z *= taper;
+    if (y < 0) y += 3.6 * Math.exp(-(x * x) / 16 - (z * z) / 45) * smooth(0, -1, t);   // diaphragm dome
+    const medial = side * x < 0;
+    if (medial) { x *= 0.55; x += side * 0.9 * Math.exp(-(y * y) / 18 - (z * z) / 12); }  // mediastinal surface + hilum dip
+    if (side > 0 && medial && z > 0 && y > -10 && y < 1) x *= 0.6;                     // cardiac notch
+    z -= 0.06 * y * y * 0.1;
+    return [x, y, z];
+  };
+  const R = mottle(organic([6.2, 12.5, 9], { at: [-7.6, 0, 0], deform: lung(-1), bump: 0.012, detail: 26 }), 0.16, 0.035, 1.0, 1);
+  const L = mottle(organic([6.0, 12.2, 9], { at: [7.6, -0.3, 0], deform: lung(1), bump: 0.012, detail: 26, phase: 2 }), 0.16, 0.035, 1.0, 5);
+  // Oblique fissure: plane through (y 5, z -9) and (y -10, z 5); horizontal fissure y = 1.5 (right only)
+  const nO = [0, 14, 15], dR = (14 * 5 + 15 * -9) / Math.hypot(14, 15), dL = (14 * 6 + 15 * -9) / Math.hypot(14, 15), gap = 0.14;
+  const up = (d) => [[-nO[0], -nO[1], -nO[2]], -(d + gap)];     // keep the upper/front side
+  const low = (d) => [nO, d - gap];                              // keep the lower/back side
+  const airways = merged(
+    tubeVar([[0, 19, 0.6], [0, 12, 0.3], [0, 6.6, -0.4]], t => 1.0, { rad: 20 }),
+    tubeVar([[0, 6.8, -0.4], [-2.4, 5.0, -0.5], [-4.7, 3.4, -0.8]], t => 0.82 - 0.1 * t, { rad: 16 }),
+    tubeVar([[0, 6.8, -0.4], [2.7, 5.4, -0.5], [5.4, 3.7, -0.8]], t => 0.74 - 0.1 * t, { rad: 16 }),
+    tubeVar([[-3.4, 4.2, -0.6], [-5.6, 6.8, -0.6]], t => 0.45, { rad: 12, seg: 12 }),
+    tubeVar([[-4.6, 3.5, -0.8], [-6.2, 0.2, -0.4]], t => 0.5, { rad: 12, seg: 12 }),
+    tubeVar([[4.6, 4.2, -0.7], [6.2, 6.6, -0.4]], t => 0.42, { rad: 12, seg: 12 }),
+    tubeVar([[5.3, 3.7, -0.8], [6.6, 0.0, -0.8]], t => 0.45, { rad: 12, seg: 12 }));
+  return {
+    parts: {
+      RUL: { geo: clampToward(R, [-7.6, 7, 1], [up(dR), [[0, -1, 0], -(1.5 + gap)]]), color: 0xd9928c, cap: 0xb7655f, layer: 0, label: 'Right upper lobe' },
+      RML: { geo: clampToward(R, [-7.6, -1.5, 5], [up(dR), [[0, 1, 0], 1.5 - gap]]), color: 0xe0a39c, cap: 0xc27670, layer: 1, label: 'Right middle lobe' },
+      RLL: { geo: clampToward(R, [-7.6, -5, -4], [low(dR)]), color: 0xd18781, cap: 0xae5d58, layer: 2, label: 'Right lower lobe' },
+      LUL: { geo: clampToward(L, [7.6, 5, 2], [up(dL)]), color: 0xdb978f, cap: 0xb96a63, layer: 3, label: 'Left upper lobe' },
+      LLL: { geo: clampToward(L, [7.6, -5, -4], [low(dL)]), color: 0xcf847e, cap: 0xab5a55, layer: 4, label: 'Left lower lobe' },
+      Airways: { geo: airways, color: 0xe6dccb, cap: 0xcfc2aa, layer: 5, label: 'Trachea and bronchi' },
+    },
+  };
+}
+
+function buildPancreas() {
+  const spine = [[-5.0, -5.2, 0.9], [-6.1, -2.4, 0.7], [-5.4, 0.2, 0.9], [-3.0, 1.0, 1.5], [0, 1.6, 0.7], [3.5, 2.4, -0.6], [6.9, 3.4, -1.7]];
+  const rads = [1.2, 2.2, 2.0, 1.15, 1.45, 1.25, 0.7];
+  const rFn = t => { const s = t * (rads.length - 1), i = Math.min(rads.length - 2, Math.floor(s)), f = s - i; return rads[i] + (rads[i + 1] - rads[i]) * (f * f * (3 - 2 * f)); };
+  const seg = (t0, t1, ph) => mottle(tubeVar(spine, rFn, { t0, t1, aspect: 0.72, bump: 0.07, rad: 28, seg: 60, phase: ph }), 0.16, 0, 2.2, ph);
+  return {
+    parts: {
+      Head: { geo: seg(0, 0.42, 0.3), color: 0xe0b483, cap: 0xb58146, layer: 0, label: 'Head (with uncinate process)' },
+      Body: { geo: seg(0.4, 0.8, 1.7), color: 0xd8aa78, cap: 0xa8763f, layer: 1, label: 'Body' },
+      Tail: { geo: seg(0.78, 1, 2.9), color: 0xcfa070, cap: 0x9a6a36, layer: 2, label: 'Tail' },
+      PancDuct: { geo: tubeVar(spine, t => 0.2 + 0.08 * (1 - t), { t0: 0.1, t1: 0.97, rad: 10, bump: 0, aspect: 0.9 }), color: 0xf0d36a, cap: 0xf2dc84, layer: 3, label: 'Main pancreatic duct' },
+      BileDuct: { geo: tubeVar([[-4.4, 8, -0.6], [-4.9, 3, -0.2], [-5.6, -1.4, 0.5], [-7.0, -2.4, 0.7]], t => 0.34, { rad: 12 }), color: 0x9fb34a, cap: 0xb9c968, layer: 4, label: 'Common bile duct' },
+      Duodenum: { geo: mottle(tubeVar([[-2.2, 4.8, 2.3], [-6.2, 4.4, 1.7], [-8.6, 1.0, 0.9], [-8.8, -3.2, 0.7], [-6.8, -7.6, 0.9], [-2.0, -8.2, 1.1], [1.4, -6.9, 1.3]], t => 1.35, { rad: 24, bump: 0.05 }), 0.12),
+        color: 0xd49a94, cap: 0xb97c75, layer: 5, label: 'Duodenum' },
+    },
+  };
+}
+
 const ORGANS = {
   brain: {
     label: 'Brain', axis: 'coronal', view: [1, 0.08, 0], glb: true, cm: 12,
@@ -240,136 +445,64 @@ const ORGANS = {
     conditions: {
       overview:   { label: 'Overview (no condition)' },
       glioma:     { label: 'Glioma', parts: ["Frontal_L","Frontal_R","Temporal_L","Temporal_R"],
-                    growth: { kind: 'tumour', seed: 'glioma', r0: 0.4, r1: 2.4, stretch: [1, 0.85, 1.7] },
-                    note: "Gliomas grow into brain tissue and often spread along white-matter tracts, so this one stretches front to back as it grows." },
+                    growth: { kind: 'tumour', seed: 'glioma', r0: 0.4, r1: 2.4, stretch: [1, 0.85, 1.7] } },
       meningioma: { label: 'Meningioma', parts: BRAIN_LOBES,
-                    growth: { kind: 'tumour', seed: 'meningioma', r0: 0.4, r1: 2.2, stretch: [0.75, 1, 1.1] },
-                    note: "Meningiomas grow from the brain's covering (the meninges) and press inward from the surface." },
+                    growth: { kind: 'tumour', seed: 'meningioma', r0: 0.4, r1: 2.2, stretch: [0.75, 1, 1.1] } },
       pituitary:  { label: 'Pituitary tumour', parts: ["PituitaryRegion","Brainstem"],
-                    growth: { kind: 'tumour', seed: 'pituitary', r0: 0.3, r1: 1.5, stretch: [0.9, 1.5, 0.9], drift: [0, 1.4, 0] },
-                    note: "Pituitary tumours start at the skull base and can grow upward toward the optic nerves." },
+                    growth: { kind: 'tumour', seed: 'pituitary', r0: 0.3, r1: 1.5, stretch: [0.9, 1.5, 0.9], drift: [0, 1.4, 0] } },
       notumor:    { label: 'No tumour', parts: [] },
     },
   },
   kidney: {
-    label: 'Kidney', axis: 'axial', view: [0.35, 0.2, 1],
-    note: 'Left kidney, about 11 cm long. The ureter is shown shortened.',
-    build() {
-      const bean = (x, y, z) => { x += -0.06 * y * y; x += 1.7 * Math.exp(-(y * y) / 5) * smooth(0, 3, -x); return [x, y, z]; };
-      return {
-        Cortex: { geo: organic([3.0, 5.5, 1.8], { deform: bean }), color: 0xa4554a, cap: 0xc9786a, layer: 0,
-          label: 'Renal cortex', fn: 'Outer layer where about a million tiny filters (nephrons) clean the blood.', cond: ['renal cell carcinoma', 'cysts'] },
-        Medulla: { geo: merged(...[-3.4, -1.7, 0, 1.7, 3.4].map(y => organic([0.75, 0.7, 0.8], { at: [0.5 - 0.06 * y * y, y, 0], bump: 0.01, detail: 8 }))),
-          color: 0x7e2f2c, cap: 0x5a1f1d, layer: 1,
-          label: 'Renal medulla (pyramids)', fn: 'Cone-shaped pyramids that concentrate the filtered fluid into urine.', cond: ['kidney stones (often start near the tips)'] },
-        RenalPelvis: { geo: organic([1.2, 2.0, 0.7], { at: [-1.5, 0, 0], bump: 0.01, detail: 10 }), color: 0xe6cf9e, cap: 0xe9d6aa, layer: 2,
-          label: 'Renal pelvis', fn: 'Funnel that collects urine from the kidney before it drains into the ureter.', cond: ['kidney stones', 'urothelial carcinoma'] },
-        Ureter: { geo: tube([-2.4, -1.0, 0], [-2.9, -6.5, 0], 0.32), color: 0xd9c08c, cap: 0xe0cc9e, layer: 3,
-          label: 'Ureter', fn: 'Muscular tube (about 25–30 cm in life) that carries urine down to the bladder.', cond: ['stones lodged in the ureter'] },
-      };
-    },
+    label: 'Kidney', axis: 'axial', view: [0.35, 0.2, 1], build: buildKidney,
+    note: 'Left kidney (about 11 cm) with adrenal gland, renal vessels and a shortened ureter.',
     conditions: {
       overview: { label: 'Overview (no condition)' },
-      stones:   { label: 'Kidney stones', parts: ['RenalPelvis'],
-                  growth: { kind: 'stones', seeds: [[-1.4, 0.2, 0], [-0.7, 2.1, 0.1], [-0.6, -2.3, 0], [0.1, 3.3, 0], [-2.5, -1.8, 0]], r0: 0.1, r1: [1.1, 0.5, 0.4, 0.3, 0.22] },
-                  note: 'Hard mineral deposits (most often calcium oxalate) that form in the kidney and collect in the calyces and pelvis. Stones under about 5 mm often pass on their own; bigger ones can block the ureter.' },
+      stones:   { label: 'Kidney stones', parts: ['Collecting'],
+                  growth: { kind: 'stones', seeds: ['s0', 's1', 's2', 's3', 's4'], r0: 0.1, r1: [1.1, 0.5, 0.4, 0.3, 0.22] } },
       rcc:      { label: 'Renal cell carcinoma', parts: ['Cortex'],
-                  growth: { kind: 'tumour', seed: [1.3, 3.4, 0.3], r0: 0.4, r1: 3.0, stretch: [1, 1, 0.85], drift: [0.9, 0.7, 0], blob: 2 },
-                  note: 'The most common kidney cancer in adults. It usually starts in the cortex and often bulges outward from the kidney surface as it grows.' },
+                  growth: { kind: 'tumour', seed: [1.5, 3.5, 0.3], r0: 0.4, r1: 3.0, stretch: [1, 1, 0.85], drift: [0.9, 0.7, 0], blob: 2 } },
     },
   },
   liver: {
-    label: 'Liver', axis: 'axial', view: [0.2, 0.25, 1],
-    note: 'Liver about 21 cm across, with the gallbladder underneath.',
-    build() {
-      return {
-        RightLobe: { geo: organic([7.2, 7.5, 6.0], { at: [-3.2, 0, 0], deform: (x, y, z) => [x, y < 0 ? y * 0.62 : y, z] }), color: 0x8e3b33, cap: 0xb4584c, layer: 0,
-          label: 'Right lobe', fn: 'The largest part of the liver: processes nutrients, stores energy, makes bile and clears toxins.', cond: ['hepatocellular carcinoma', 'metastases'] },
-        LeftLobe: { geo: organic([6.0, 3.4, 4.0], { at: [4.6, 1.6, 0.6], deform: (x, y, z) => [x, y * (1 - 0.45 * smooth(-2, 6, x)), z * (1 - 0.3 * smooth(-2, 6, x))], phase: 1.7 }),
-          color: 0x9a453b, cap: 0xa04a40, layer: 1,
-          label: 'Left lobe', fn: 'Smaller lobe with the same jobs as the right lobe; it lies across the front of the stomach.', cond: ['hepatocellular carcinoma', 'metastases'] },
-        Gallbladder: { geo: organic([1.4, 3.2, 1.4], { at: [-1.6, -6.0, 3.6], bump: 0.01, detail: 12,
-            deform: (x, y, z) => { const s = 1 + 0.35 * smooth(0, -3, y); return [x * s, y, z * s]; } }),
-          color: 0x5f8a4a, cap: 0x7aa060, layer: 2,
-          label: 'Gallbladder', fn: 'Stores and concentrates bile made by the liver, then releases it after meals.', cond: ['gallstones', 'gallbladder cancer'] },
-      };
-    },
+    label: 'Liver', axis: 'axial', view: [0.2, 0.25, 1], build: buildLiver,
+    note: 'Liver (about 21 cm across) split at the falciform ligament, with gallbladder, bile ducts, portal vein and IVC.',
     conditions: {
       overview: { label: 'Overview (no condition)' },
       hcc:      { label: 'Hepatocellular carcinoma', parts: ['RightLobe'],
-                  growth: { kind: 'tumour', seed: [-5.0, 1.0, 1.0], r0: 0.4, r1: 3.6, stretch: [1, 0.9, 1], blob: 3 },
-                  note: 'The most common primary liver cancer, usually arising in a liver already damaged by cirrhosis or long-term hepatitis.' },
+                  growth: { kind: 'tumour', seed: [-6.0, 1.0, 1.5], r0: 0.4, r1: 3.6, stretch: [1, 0.9, 1], blob: 3 } },
       mets:     { label: 'Liver metastases', parts: ['RightLobe', 'LeftLobe'],
-                  growth: { kind: 'multi', seeds: [[-4, 3, 2], [3, 2, 1], [-6.5, -1, -2], [-1, 0.5, -3], [6, 2.2, 0.6]], r0: 0.2, r1: 1.3 },
-                  note: 'Cancer that has spread to the liver from another organ (often the bowel). It usually shows up as several separate masses.' },
+                  growth: { kind: 'multi', seeds: [[-5, 3.5, 2], [5, 2, 0.6], [-8, -0.5, -2], [-1.5, 1.5, -3], [7, 2.4, 0.3]], r0: 0.2, r1: 1.3 } },
       gallstones: { label: 'Gallstones', parts: ['Gallbladder'],
-                  growth: { kind: 'stones', seeds: [[-1.6, -7.6, 3.6], [-1.3, -6.3, 3.5], [-2.0, -6.9, 4.0], [-1.5, -5.1, 3.4]], r0: 0.1, r1: [0.95, 0.6, 0.5, 0.4] },
-                  note: 'Hardened deposits of bile, mostly cholesterol, that form in the gallbladder. Many cause no symptoms at all.' },
+                  growth: { kind: 'stones', seeds: ['g0', 'g1', 'g2', 'g3'], r0: 0.1, r1: [0.95, 0.6, 0.5, 0.4] } },
     },
   },
   lungs: {
-    label: 'Lungs', axis: 'axial', view: [0.25, 0.15, 1],
-    note: 'Both lungs, about 24 cm tall, with the windpipe and main bronchi.',
-    build() {
-      const lung = side => (x, y, z) => {
-        const t = y / 12;
-        const taper = 0.42 + 0.58 * (1 - smooth(0.15, 1, t));
-        x *= taper; z *= taper;
-        if (y < 0) y += 3.2 * Math.exp(-(x * x) / 14 - (z * z) / 40) * smooth(0, -1, t);
-        const medial = side * x < 0;
-        if (medial) x *= 0.62;
-        if (side > 0 && medial && z > 0 && y > -10 && y < 2) x *= 0.62;   // cardiac notch, left lung
-        return [x, y, z];
-      };
-      return {
-        RightLung: { geo: organic([5.6, 12, 8], { at: [-7.2, 0, 0], deform: lung(-1) }), color: 0xd99a95, cap: 0xb86a66, layer: 0,
-          label: 'Right lung', fn: 'Three lobes; air sacs here swap oxygen into the blood and carbon dioxide out.', cond: ['lung adenocarcinoma', 'squamous cell carcinoma', 'metastases'] },
-        LeftLung: { geo: organic([5.4, 11.6, 8], { at: [7.2, -0.3, 0], deform: lung(1), phase: 2.1 }), color: 0xd4928e, cap: 0xad625e, layer: 1,
-          label: 'Left lung', fn: 'Two lobes and a notch for the heart; same gas-exchange job as the right lung.', cond: ['lung adenocarcinoma', 'squamous cell carcinoma', 'metastases'] },
-        Airways: { geo: merged(tube([0, 16, 0], [0, 4, 0], 1.0), tube([0, 4.3, 0], [-4.6, 0.6, 0], 0.75), tube([0, 4.3, 0], [4.8, -0.2, 0], 0.7)),
-          color: 0xe8e1d2, cap: 0xd8cfbd, layer: 2,
-          label: 'Windpipe and bronchi', fn: 'The trachea and main bronchi that carry air into each lung.', cond: ['small cell lung cancer', 'squamous cell carcinoma'] },
-      };
-    },
+    label: 'Lungs', axis: 'axial', view: [0.25, 0.15, 1], build: buildLungs,
+    note: 'Both lungs (about 25 cm tall) with all five lobes, fissures, trachea and lobar bronchi.',
     conditions: {
       overview: { label: 'Overview (no condition)' },
-      adeno:    { label: 'Lung nodule (adenocarcinoma)', parts: ['RightLung'],
-                  growth: { kind: 'tumour', seed: [-9.0, 6.0, 2.0], r0: 0.3, r1: 2.8, stretch: [1, 1, 1], blob: 4 },
-                  note: 'The most common type of lung cancer. It often starts as a small nodule in the outer part of the lung.' },
-      central:  { label: 'Central tumour (small cell)', parts: ['Airways', 'RightLung'],
-                  growth: { kind: 'tumour', seed: [-4.2, 1.6, 0], r0: 0.4, r1: 3.0, stretch: [0.9, 1.4, 1], blob: 5 },
-                  note: 'Small cell lung cancer usually starts near the main airways in the centre of the chest and grows quickly.' },
-      mets:     { label: 'Lung metastases', parts: ['RightLung', 'LeftLung'],
-                  growth: { kind: 'multi', seeds: [[-8, -3, 3], [7.5, 4, -2], [9, -5, 1], [-6.5, 7, -3], [5.5, -1, 4]], r0: 0.2, r1: 1.2 },
-                  note: 'Cancer that has spread to the lungs from another organ, usually seen as several round nodules.' },
+      adeno:    { label: 'Lung nodule (adenocarcinoma)', parts: ['RUL'],
+                  growth: { kind: 'tumour', seed: [-8.4, 5.2, 1.6], r0: 0.3, r1: 2.6, stretch: [1, 1, 1], blob: 4 } },
+      central:  { label: 'Central tumour (small cell)', parts: ['Airways', 'RUL', 'RLL'],
+                  growth: { kind: 'tumour', seed: [-4.2, 3.0, -0.5], r0: 0.4, r1: 3.0, stretch: [0.9, 1.4, 1], blob: 5 } },
+      mets:     { label: 'Lung metastases', parts: ['RUL', 'RML', 'RLL', 'LUL', 'LLL'],
+                  growth: { kind: 'multi', seeds: [[-8.5, -4, 3], [8, 4, -2], [9, -5, 1], [-7, 7, -3], [8.6, -1, 3.5]], r0: 0.2, r1: 1.2 } },
     },
   },
   pancreas: {
-    label: 'Pancreas', axis: 'sagittal', view: [0.2, 0.35, 1],
-    note: 'Pancreas about 15 cm long: head on the patient\'s right, tail on the left.',
-    build() {
-      const seg = (r, at, ph) => organic(r, { at, bump: 0.05, phase: ph, detail: 12 });
-      return {
-        Head: { geo: merged(seg([2.4, 2.9, 2.0], [-5.6, -1.0, 0], 0.3), seg([1.4, 1.3, 1.3], [-5.0, -3.4, -0.4], 1.1)), color: 0xe3b98a, cap: 0xb98448, layer: 0,
-          label: 'Head of pancreas', fn: 'Sits in the curve of the duodenum; the bile duct runs through it. Most pancreatic cancers start here.', cond: ['pancreatic adenocarcinoma'] },
-        Body: { geo: merged(seg([1.6, 1.4, 1.3], [-3.0, 0.3, 0], 0.7), seg([2.2, 1.5, 1.3], [0, 0.8, 0], 1.9), seg([1.8, 1.3, 1.1], [3.0, 1.4, 0], 2.6)),
-          color: 0xd9ad7d, cap: 0xa9763e, layer: 1,
-          label: 'Body of pancreas', fn: 'Middle section behind the stomach; makes digestive enzymes that drain into the gut.', cond: ['pancreatic adenocarcinoma'] },
-        Tail: { geo: seg([1.7, 1.0, 0.95], [5.9, 2.3, 0], 3.3), color: 0xcfa070, cap: 0x9a6a36, layer: 2,
-          label: 'Tail of pancreas', fn: 'Reaches toward the spleen and holds many of the insulin-making islet cells.', cond: ['neuroendocrine tumour', 'pancreatic adenocarcinoma'] },
-      };
-    },
+    label: 'Pancreas', axis: 'sagittal', view: [0.2, 0.35, 1], build: buildPancreas,
+    note: "Pancreas (about 15 cm) with its duct, the common bile duct and the duodenal C-loop.",
     conditions: {
       overview: { label: 'Overview (no condition)' },
       head:     { label: 'Adenocarcinoma (head)', parts: ['Head'],
-                  growth: { kind: 'tumour', seed: [-5.5, -1.2, 0.3], r0: 0.3, r1: 2.3, stretch: [1, 1, 0.9], blob: 6 },
-                  note: 'Most pancreatic cancers start in the head. A growing mass here can squeeze the bile duct and cause jaundice.' },
+                  growth: { kind: 'tumour', seed: [-5.6, -1.4, 0.9], r0: 0.3, r1: 2.3, stretch: [1, 1, 0.9], blob: 6 } },
       tail:     { label: 'Neuroendocrine tumour (tail)', parts: ['Tail'],
-                  growth: { kind: 'tumour', seed: [6.0, 2.3, 0], r0: 0.3, r1: 1.7, stretch: [1, 0.9, 0.9], blob: 2 },
-                  note: 'Neuroendocrine tumours grow from hormone-making cells. Ones in the tail can grow fairly large before causing symptoms.' },
+                  growth: { kind: 'tumour', seed: [6.0, 3.1, -1.3], r0: 0.3, r1: 1.7, stretch: [1, 0.9, 0.9], blob: 2 } },
     },
   },
 };
+
 const CLASSES = ["glioma", "meningioma", "notumor", "pituitary"];   // same order as the notebook
 
 // ---------------------------------------------------------------------------------------
@@ -409,14 +542,17 @@ function finishOrgan(key, root, partList, cm, offset) {
   return o;
 }
 
+const organMat = (color, vc) => new THREE.MeshPhysicalMaterial({ color, vertexColors: !!vc, roughness: 0.55, metalness: 0,
+  clearcoat: 0.35, clearcoatRoughness: 0.45 });   // moist tissue look
+
 function buildProcedural(key) {
   const def = ORGANS[key], spec = def.build();
   const root = new THREE.Group();
   const list = [];
-  for (const [name, p] of Object.entries(spec)) {
-    const mesh = new THREE.Mesh(p.geo, new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.6, metalness: 0 }));
+  for (const [name, p] of Object.entries(spec.parts)) {
+    const mesh = new THREE.Mesh(p.geo, organMat(p.color, p.geo.attributes.color));
     mesh.name = name;
-    mesh.userData = { label: p.label, function: p.fn, typical_tumor_types: p.cond };
+    mesh.userData = { label: p.label };
     root.add(mesh);
     list.push({ name, mesh, base: new THREE.Color(p.color), cap: new THREE.Color(p.cap), layer: p.layer ?? 0 });
   }
@@ -426,7 +562,9 @@ function buildProcedural(key) {
   root.scale.setScalar(1 / cm);
   root.position.copy(centre).multiplyScalar(-1 / cm);
   scene.add(root);
-  return finishOrgan(key, root, list, cm, root.position.clone());
+  const o = finishOrgan(key, root, list, cm, root.position.clone());
+  for (const [k, v] of Object.entries(spec.seeds || {})) o.seeds[k] = V(...v).divideScalar(cm).add(o.offset);
+  return o;
 }
 
 function setupBrain(root) {
@@ -469,7 +607,7 @@ function selectOrgan(key, keepCond) {
   if (!keepCond || !def.conditions[S.cond]) S.cond = Object.keys(def.conditions).find(k => def.conditions[k].growth) || 'overview';
   fillConditions();
   selected = null;
-  $('info').innerHTML = '<p class="hint">Click any part of the organ, or the white mass.</p>';
+  $('info').innerHTML = '<p class="hint">Hover over any part or the white mass for quick notes. Click to pin the full study notes here.</p>';
   $('foot').textContent = `${def.note} Drawn at 1 unit = ${CM.toFixed(1)} cm.`;
   buildLegend();
   makeMassSlots();
@@ -672,7 +810,7 @@ function buildSlices() {
     s.label = n - i;
     s.tag = makeTag(String(s.label)); sliceRoot.add(s.tag);
     for (const p of ordered) {
-      const m = new THREE.Mesh(p.mesh.geometry, new THREE.MeshStandardMaterial({ color: p.base.clone(), roughness: 0.6, clippingPlanes: s.planes }));
+      const m = new THREE.Mesh(p.mesh.geometry, new THREE.MeshStandardMaterial({ color: p.base.clone(), roughness: 0.55, vertexColors: !!p.mesh.geometry.attributes.color, clippingPlanes: s.planes }));
       m.matrixAutoUpdate = false; m.matrix.copy(p.mesh.matrixWorld); m.renderOrder = 10000;
       m.userData = { part: p.name, slice: i }; s.group.add(m); s.meshes.push(m);
     }
@@ -800,7 +938,8 @@ function readout() {
   let txt = `${dims.map(x => x.toFixed(1)).join(' × ')} cm`;
   if (!stones) txt += `, volume about ${vol < 10 ? vol.toFixed(1) : vol.toFixed(0)} cm³`;
   txt += '.';
-  if (stones) txt += d < 0.5 ? ' Under 5 mm: stones this small often pass on their own.' : d < 1 ? ' 5–10 mm: may pass, but less likely.' : ' Over 1 cm: usually too large to pass on its own.';
+  const note = sizeNote(S.organ, S.cond, d, m.count);
+  if (note) txt += ` <i>${esc(note)}</i>`;
   if (S.sliced && slices.length) {
     const hit = slices.filter(s => s.hasMass).map(s => s.label).sort((p, q) => p - q);
     const k = axisKey(), along = (m.union.max[k] - m.union.min[k]) * CM;
@@ -887,23 +1026,39 @@ function markSelected(name) {
   const p = parts.get(name);
   if (p && cond() && !cond().parts) { p.mesh.material.emissive.setRGB(0.12, 0.12, 0.12); p.mesh.material.emissiveIntensity = 1; }
 }
+const medPart = n => MED_PARTS[S.organ]?.[n];
+const medCond = () => MED_COND[S.organ]?.[S.cond];
+const list = a => `<ul>${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+function notesHTML(e, extra = '') {
+  return `<h2>${esc(e.title)}</h2><p class="s">${esc(e.sub)}</p>${extra}<h3>Key points</h3>${list(e.key)}` +
+    (e.sections || []).map(([h, b]) => `<h3>${esc(h)}</h3>${list(b)}`).join('');
+}
+function massLine() {
+  const m = measure(); if (!m) return '';
+  const note = sizeNote(S.organ, S.cond, m.best.d, m.count);
+  return `<p><b>Simulated size:</b> ${fmt(m.best.d)} across${m.count > 1 ? ` (largest of ${m.count})` : ''}.${note ? ' ' + esc(note) : ''}</p>`;
+}
 function select(name) {
   if (name === 'Mass') {
-    const c = cond(); if (!c || !c.growth) return;
-    const m = measure();
-    $('info').innerHTML = `<h2>Simulated ${esc(c.label.toLowerCase())}</h2><p>${esc(c.note)}</p>
-      ${m ? `<p><b>Largest:</b> ${fmt(m.best.d)} across.</p>` : ''}
-      <p class="hint">Shape and size are made up for teaching, not taken from a scan.</p>`;
+    const e = medCond(); if (!e) return;
+    $('info').innerHTML = notesHTML(e, massLine()) + '<p class="hint" style="margin-top:8px">The mass is simulated for teaching; its shape and size are not from a scan.</p>';
     return;
   }
   const p = parts.get(name); if (!p) return;
   selected = name; if (!S.sliced) applyCondition();
-  const u = p.mesh.userData;
-  const list = Array.isArray(u.typical_tumor_types) ? u.typical_tumor_types : [];
-  $('info').innerHTML = `<h2>${esc(u.label || name)}</h2>
-    <p>${esc(u.function || 'No description in the model file.')}</p>
-    <label class="h" style="margin:6px 0 4px">Conditions often seen here</label>
-    <div class="chips">${list.map(t => `<span class="chip">${esc(t)}</span>`).join('') || '<span class="hint">none listed</span>'}</div>`;
+  const e = medPart(name);
+  $('info').innerHTML = e ? notesHTML(e) : `<h2>${esc(p.mesh.userData.label || name)}</h2><p>${esc(p.mesh.userData.function || '')}</p>`;
+}
+function hoverHTML(name) {
+  if (name === 'Mass') {
+    const e = medCond(), m = measure(); if (!e) return '';
+    return `<h3>${esc(e.title)} <span style="font-weight:400;color:var(--muted)">(simulated)</span></h3>` +
+      (m ? `<div class="m">${fmt(m.best.d)}${m.count > 1 ? ` · ${m.count} ${S.cond.includes('stone') ? 'stones' : 'masses'}` : ''}</div>` : '') +
+      list(e.key.slice(0, 3)) + '<div class="k">Click for full notes: pathology, staging, management.</div>';
+  }
+  const e = medPart(name), p = parts.get(name);
+  if (!e) return `<h3>${esc(p?.mesh.userData.label || name)}</h3>`;
+  return `<h3>${esc(e.title)}</h3><p class="s">${esc(e.sub)}</p>${list(e.key.slice(0, 3))}<div class="k">Click to pin full notes.</div>`;
 }
 
 // ------------------------------- picking -----------------------------------------------
@@ -928,22 +1083,25 @@ function pick(ev) {
   }
   return null;
 }
-const nameOf = n => n === 'Mass' ? `${cond()?.label || 'Mass'} (simulated)` : (parts.get(n)?.mesh.userData.label || n);
 renderer.domElement.addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
 renderer.domElement.addEventListener('pointerup', e => {
   if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) { const n = pick(e); if (n) select(n); }
   down = null;
 });
+let hovered = null;
 renderer.domElement.addEventListener('pointermove', e => {
   const n = e.buttons ? null : pick(e);
   renderer.domElement.style.cursor = n ? 'pointer' : 'grab';
-  if (n) {
-    const r = stage.getBoundingClientRect();
-    tip.textContent = nameOf(n);
-    tip.style.left = (e.clientX - r.left + 12) + 'px'; tip.style.top = (e.clientY - r.top + 12) + 'px';
-    tip.style.display = 'block';
-  } else tip.style.display = 'none';
+  if (!n) { tip.style.display = 'none'; hovered = null; return; }
+  if (n !== hovered || n === 'Mass') { tip.innerHTML = hoverHTML(n); hovered = n; }
+  tip.style.display = 'block';
+  const r = stage.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = e.clientX - r.left + 16, y = e.clientY - r.top + 16;
+  if (x + w > r.width - 8) x = e.clientX - r.left - w - 16;
+  if (y + h > r.height - 8) y = Math.max(8, r.height - h - 8);
+  tip.style.left = Math.max(8, x) + 'px'; tip.style.top = y + 'px';
 });
+renderer.domElement.addEventListener('pointerleave', () => { tip.style.display = 'none'; hovered = null; });
 
 // ------------------------------- controls ----------------------------------------------
 $('organs').innerHTML = Object.entries(ORGANS).map(([k, o]) => `<button data-k="${k}">${o.label}</button>`).join('');
@@ -1010,7 +1168,13 @@ renderer.setAnimationLoop(() => {
   controls.update(); renderer.render(scene, camera);
 });
 window.NeuroLens = { selectOrgan, setCondition, setSliced, setGrowth, focusSlice, setLayout, parts, mockPrediction,
-  get slices() { return slices; }, get organ() { return organ; }, measure };
+  get slices() { return slices; }, get organ() { return organ; }, measure,
+  screenOf(name) {                       // pixel position of a part or the mass (used by tests)
+    const box = name === 'Mass' ? slots.find(x => x.on)?.box : new THREE.Box3().setFromObject(parts.get(name).mesh);
+    if (!box) return null;
+    const v = box.getCenter(V()).project(camera), r = renderer.domElement.getBoundingClientRect();
+    return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height];
+  } };
 </script>
 </body>
 </html>

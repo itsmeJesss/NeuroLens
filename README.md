@@ -20,7 +20,7 @@ An explainable brain-tumour MRI classifier paired with a labelled, clickable 3D 
 | `blender/neurolens.blend` | Saved scene; the script is also stored inside it as a Text block |
 | `renders/` | `glioma.png`, `meningioma.png`, `pituitary.png`, `notumor.png`, `overview.png` (1024x1024, Eevee) |
 | `turntable.mp4` | 120-frame 360° turntable |
-| `web/index.html` + `web/brain.glb` | Three.js viewer: multi-organ tumour and stone simulator with slicing and diameter measurement |
+| `web/index.html` + `web/brain.glb` + `web/medinfo.js` | Three.js viewer: multi-organ tumour and stone simulator with slicing, diameter measurement and hover study notes |
 | `NeuroLens_Classifier.ipynb` | Colab notebook: download data, fine-tune ResNet18, metrics, Grad-CAM |
 
 ## 1. 3D brain (Blender 4.2+ / 5.x)
@@ -73,7 +73,16 @@ python3 -m http.server 8000      # then open http://localhost:8000
 (Opening `index.html` directly from disk blocks the file load. The page then asks you to pick `brain.glb`.)
 
 * **Organ:** Brain (the Blender model), Kidney, Liver, Lungs or Pancreas. The four non-brain organs are
-  built in the page itself, with real-world proportions in centimetres.
+  built in the page itself, with real-world proportions in centimetres and their key neighbours:
+  kidney with cortex, pyramids, calyces/pelvis, ureter, renal artery and vein, and adrenal gland;
+  liver split at the falciform ligament, with gallbladder, bile ducts, portal vein and IVC;
+  both lungs with all five lobes separated along the oblique and horizontal fissures, plus the trachea and lobar bronchi;
+  pancreas head (with uncinate process), body and tail, the main pancreatic duct, the common bile duct and the duodenal C-loop.
+* **Study notes for medical students** (`web/medinfo.js`): hover over any part or mass for a quick card; click to pin
+  the full notes in the sidebar. Parts cover anatomy, blood supply and clinical pearls. Conditions cover epidemiology,
+  presentation, imaging, pathology, staging and management. The diameter readout adds a size-based staging hint
+  (for example TNM size ranges, Milan criteria, micro- or macroadenoma). These are educational summaries: check them
+  against textbooks and current guidelines.
 * **Condition** for each organ:
 
   | Organ | Conditions | Mass type |
