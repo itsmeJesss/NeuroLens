@@ -144,6 +144,13 @@ thymoma, phaeochromocytoma, giant cell tumour of bone) or **Not a tumour** (ston
   a numbered stack of PNG/JPG slices, a single photo, or a direct link (only works if the host allows cross-site
   downloads; Google Drive and most portals don't). Compressed DICOM (JPEG / JPEG 2000) isn't decoded: convert with
   dcm2niix or 3D Slicer. Everything is read in the browser; nothing is uploaded.
+* **Any brain MRI, even one picture:** the lab finds the head and brain, then the tumour (an unusually bright,
+  one-sided area; symmetric bright areas such as CSF are down-weighted). It is image processing, not AI, so it works
+  without the trained model. If it picks the wrong spot, “Mark the tumour myself” and one click regrows the outline.
+  From a single picture, the 3D head is **estimated**: the picture is treated as the widest level of an egg-shaped head,
+  and the tumour as a dome whose middle slice matches the picture, scaled by an assumed brain width (13.5 cm, editable).
+  The tumour can then be grown from its core (“Watch it grow”), measured (greatest size, width, volume) and sliced into
+  1.5–2.5 cm slabs. A real series (DICOM or NIfTI) gives the true 3D and the same tools.
 * **Rebuild:** slices are sorted (DICOM: position along the slice normal, else instance number), rescaled,
   windowed (auto, or CT presets for soft tissue, brain, bone, lung) and filled in one at a time into the three
   planes and a ray-marched 3D volume (surface or MIP, optional cut at the current slice).

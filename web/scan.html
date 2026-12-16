@@ -99,6 +99,18 @@
   .vbtn { border:2px solid #3c4552; background:#2b323c; color:#e8edf5; border-radius:10px; padding:5px 10px; font-weight:800; font-size:13.5px; cursor:pointer; }
   .vbtn:hover, .vbtn:focus-visible { border-color:var(--sun); outline:none; }
   .vbtn.on { background:var(--sun); color:#24304a; border-color:var(--sun); }
+  .stats { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-top:10px; }
+  .stats div { background:#f6f8fb; border-radius:12px; padding:8px; text-align:center; }
+  .stats b { display:block; font-size:20px; font-weight:900; color:#c2412d; }
+  .stats span { font-size:12px; color:var(--soft); font-weight:700; }
+  input[type=range] { width:100%; accent-color:#c2412d; }
+  .slabs { display:grid; grid-template-columns:repeat(auto-fill, minmax(96px, 1fr)); gap:8px; margin-top:8px; }
+  .slab { background:#000; border:2px solid #3c4552; border-radius:10px; padding:4px; cursor:pointer; position:relative; }
+  .slab.hit { border-color:#ff6a50; }
+  .slab.on { outline:3px solid var(--sun); }
+  .slab canvas { width:100%; display:block; border-radius:6px; }
+  .slab span { position:absolute; left:6px; top:4px; font-size:11px; font-weight:900; background:rgba(0,0,0,.6); padding:0 5px; border-radius:6px; }
+  .marking #axPane { outline:3px dashed #ff6a50; cursor:crosshair; }
   .empty { text-align:center; padding:40px 20px; color:#aab4c3; }
   .empty b { color:#fff; font-size:18px; display:block; margin-bottom:6px; }
   .hidden { display:none !important; }
@@ -123,7 +135,7 @@
 
 <section class="hero">
   <h1>Scan Lab: <span>rebuild a scan, slice by slice.</span></h1>
-  <p>Open an MRI or CT scan and watch it put back together into a 3D view. For brain MRI, a small learning model trained on about 7,000 brain MRI images guesses which kind of tumour it might show, and highlights where it looked.</p>
+  <p>Upload any brain MRI, even a single picture. The lab finds the brain and the tumour, rebuilds a 3D head slice by slice in front of you, and lets you grow the tumour, measure it and cut the brain into slabs.</p>
 </section>
 <div class="warn"><div><b>Just for learning, not for diagnosis.</b> This is a student project. It can be wrong, it was trained on one public dataset, and it has never been checked for use with patients. Only a radiologist or doctor can read a real scan. Your file stays on your device: nothing is uploaded.</div></div>
 
@@ -161,8 +173,28 @@
       </details>
     </section>
 
+    <section class="card hidden" id="tumCard">
+      <h2><span class="n">2</span>The tumour</h2>
+      <div class="det-state" id="tumState"></div>
+      <div class="stats" id="tumStats"></div>
+      <div id="tumTools">
+        <label class="f">Watch it grow <button class="btn" id="tumPlay" style="margin-left:6px;padding:3px 10px">▶ Play</button></label>
+        <input type="range" id="tumGrow" min="0" max="1" step="0.01" value="1" aria-label="Tumour growth">
+        <div class="small" id="growLbl">Full size (as in the scan)</div>
+        <label class="f">Slice the brain into slabs: <output id="slabO">2.0 cm</output></label>
+        <input type="range" id="slabT" min="1.5" max="2.5" step="0.1" value="2.0" aria-label="Slab thickness">
+        <div class="small" id="slabInfo"></div>
+      </div>
+      <div class="row" style="justify-content:flex-start;margin-top:10px">
+        <button class="btn" id="markBtn">✎ Mark the tumour myself</button>
+        <button class="btn" id="outlineBtn">Hide red outline</button>
+      </div>
+      <div class="small" id="scaleRow" style="margin-top:10px">Size scale: assumes the brain is <input id="brainW" type="number" value="13.5" min="8" max="20" step="0.5" style="width:64px"> cm wide (an average adult). Change it if you know the real width.</div>
+      <a class="btn main" href="explore.html#brain/glioma" style="margin-top:10px">See how brain tumours grow, in 3D →</a>
+    </section>
+
     <section class="card">
-      <h2><span class="n">2</span>What might it be?</h2>
+      <h2><span class="n">3</span>What might it be?</h2>
       <div class="det-state" id="detState">Checking for the detector…</div>
       <div id="result" class="hidden">
         <div class="bars" id="bars"></div>
@@ -195,9 +227,13 @@
       </div>
       <div class="pane" id="volPane"><span class="lbl" id="volLbl">3D view · drag to turn, scroll to zoom</span></div>
       <div class="controls" id="volCtl">
-        <label>Style <select id="vStyle"><option value="1">Surface</option><option value="0">Brightest points (MIP)</option></select></label>
+        <label>Style <select id="vStyle"><option value="0">See-through (tumour glows)</option><option value="1">Surface</option><option value="2">Tumour only</option></select></label>
         <label>Surface level <input type="range" id="vThr" min="0.02" max="0.9" step="0.01" value="0.25"></label>
         <label><input type="checkbox" id="vCut" checked> Cut open at current slice</label>
+      </div>
+      <div id="slabWrap" class="hidden">
+        <div class="status" style="margin-top:12px"><span><b>Slabs</b> · top of the head first. Red = tumour. Click a slab to look at it.</span></div>
+        <div class="slabs" id="slabs"></div>
       </div>
       <div id="msgs"></div>
     </div>
@@ -530,6 +566,7 @@ let GEN = 0, V = null, cur = { x: 0, y: 0, z: 0 }, shown = 0, lastResult = null,
 const WINDOWS = { soft: ['Soft tissue', 40, 400], brain: ['Brain', 40, 80], bone: ['Bone', 400, 1800], lung: ['Lung', -600, 1500] };
 
 function windowVolume() {
+  if (V.estimated || !V.f32) return;
   const a = V.f32, w = $('win').value;
   let lo, hi;
   if (w !== 'auto' && WINDOWS[w]) { const [, L, W] = WINDOWS[w]; lo = L - W / 2; hi = L + W / 2; }
@@ -546,20 +583,38 @@ function windowVolume() {
 }
 
 async function showVolume(vol, gen = ++GEN) {
-  V = vol; sliceRes = new Map(); lastResult = null;
+  V = vol; sliceRes = new Map(); lastResult = null; growth = 1; slabSel = -1; $('tumGrow').value = 1;
   $('empty').classList.add('hidden'); $('viewWrap').classList.remove('hidden'); $('result').classList.add('hidden');
   const winSel = $('win');
   winSel.innerHTML = '<option value="auto">Auto</option>' + (V.hu ? Object.entries(WINDOWS).map(([k, [n, L, W]]) => `<option value="${k}">${n} (L${L} W${W})</option>`).join('') : '');
-  windowVolume();
-  for (const n of V.notes) msg(n);
-  if (V.nz === 1) msg('One image is one slice, so there is nothing to stack into 3D. Add the whole series (a DICOM folder or .nii file) for a full rebuild.');
+  if (!V.estimated) windowVolume();
+  for (const n of V.notes || []) msg(n);
+  const kind = $('kind').value, isCT = kind === 'ct' || (kind === 'auto' && V.modality === 'CT');
+  if (V.nz === 1 && !isCT) {
+    status('<b>Finding the brain and the tumour…</b>'); await frame();
+    const est = buildEstimate({ img: Float32Array.from(V.u8), w: V.nx, h: V.ny });
+    if (gen !== GEN) return;
+    if (est) { est.name = V.name; est.colourful = V.colourful; est.photo = true; V = est;
+      msg(`Built from one picture, so the 3D shape is an estimate: the lab assumes a typical, egg-shaped head and a dome-shaped tumour whose middle slice matches your picture, and that the brain is ${$('brainW').value} cm wide. A full series (a DICOM folder or .nii file) gives the real 3D.`); }
+    else msg('Could not find a head in this picture, so it is shown as a flat image. Try a clearer, cropped brain MRI.');
+  } else if (V.nz > 1 && !isCT && !V.estimated) {
+    status('<b>Finding the brain and the tumour…</b>'); await frame();
+    const mask = V.modality === 'demo' ? null : findTumour3D();
+    if (V.modality === 'demo') { V.st = { m: 140 }; const m = new Uint8Array(V.u8.length), { nx, ny } = V, plane = nx * ny;
+      for (let i = 0; i < m.length; i++) { const x = i % nx, y = ((i / nx) | 0) % ny, z = (i / plane) | 0; if (((x - 86) / 11) ** 2 + ((y - 58) / 12) ** 2 + ((z - 62) / 10) ** 2 < 1.1) m[i] = 1; }
+      setTumourMask(m); } else if (mask) setTumourMask(mask);
+  }
+  if (V.mask) { if (!V.tIdx) prepareGrowth(); }
+  else { V.tIdx = null; }
+  $('vStyle').value = V.mask ? '0' : '1'; $('vCut').checked = !V.mask;
   $('volPane').classList.toggle('hidden', V.nz < 4); $('volCtl').classList.toggle('hidden', V.nz < 4);
   $('zs').max = V.nz - 1;
   cur = V.focus ? { ...V.focus } : { x: V.nx >> 1, y: V.ny >> 1, z: V.nz >> 1 };
   sizePanes();
   if (V.nz >= 4) setupVolume();
+  tumourPanel(); $('slabWrap').classList.add('hidden');
   await reconstruct();
-  if (gen === GEN) runDetector();
+  if (gen === GEN) { tumourPanel(); runDetector(); }
 }
 
 function sizePanes() {
@@ -569,7 +624,7 @@ function sizePanes() {
   const fit = (cv, w, h) => { cv.style.aspectRatio = `${w} / ${h}`; cv.style.width = w >= h ? '100%' : 'auto'; cv.style.height = w >= h ? 'auto' : '100%'; };
   fit(ax, V.nx * V.sx, V.ny * V.sy); fit(co, V.nx * V.sx, Math.max(V.nz * V.sz, 1)); fit(sa, V.ny * V.sy, Math.max(V.nz * V.sz, 1));
   $('coPane').parentElement.classList.toggle('hidden', V.nz < 2);
-  $('axLbl').textContent = V.photo && V.nz === 1 ? 'Your image' : 'Axial (from above)';
+  $('axLbl').textContent = V.photo && V.nz === 1 ? 'Your image' : V.estimated ? 'Axial (from above) · your picture is the middle slice' : 'Axial (from above)';
 }
 
 // progressive rebuild: slices appear one by one in every view and in 3D
@@ -587,14 +642,16 @@ async function reconstruct() {
     await frame();
   }
   shown = nz; cur.z = V.focus ? V.focus.z : nz >> 1; $('zs').value = cur.z; drawAll(); if (vol3) updateTexture(nz);
-  status(`<b>${esc(V.name)}</b> · ${V.nx}×${V.ny}×${V.nz} · ${V.modality === 'image' ? 'image' : V.modality === 'demo' ? 'practice volume' : V.modality}${V.nz > 1 ? ` · ${(V.sx).toFixed(2)}×${(V.sy).toFixed(2)}×${(V.sz).toFixed(2)} mm` : ''}`, null);
+  status(`<b>${esc(V.name)}</b> · ${V.estimated ? 'estimated 3D from one picture' : `${V.nx}×${V.ny}×${V.nz}`} · ${V.modality === 'image' ? 'image' : V.modality === 'demo' ? 'practice volume' : V.modality}${V.nz > 1 ? ` · ${(V.sx).toFixed(2)}×${(V.sy).toFixed(2)}×${(V.sz).toFixed(2)} mm` : ''}`, null);
 }
 
-function grayImage(cx, w, h, get, maxRow = Infinity) {
+function grayImage(cx, w, h, get, maxRow = Infinity, isT = null) {
   const img = cx.createImageData(w, h), d = img.data;
   for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
     const v = r < maxRow ? get(c, r) : 0, q = (r * w + c) * 4;
-    d[q] = d[q + 1] = d[q + 2] = v; d[q + 3] = 255;
+    if (isT && isT(c, r)) { d[q] = 120 + v * 0.53; d[q + 1] = 30 + v * 0.25; d[q + 2] = 25 + v * 0.2; }
+    else d[q] = d[q + 1] = d[q + 2] = v;
+    d[q + 3] = 255;
   }
   cx.putImageData(img, 0, 0);
 }
@@ -604,19 +661,19 @@ function cross(cx, x, y, w, h) {
 }
 function drawAll() {
   if (!V) return;
-  const { nx, ny, nz, u8 } = V, z = Math.min(cur.z, nz - 1), plane = nx * ny;
+  const { nx, ny, nz, u8 } = V, z = Math.min(cur.z, nz - 1), plane = nx * ny, mk = outlineOn && V.mask ? V.mask : null;
   const ax = $('ax').getContext('2d');
-  grayImage(ax, nx, ny, (c, r) => u8[z * plane + r * nx + c]);
+  grayImage(ax, nx, ny, (c, r) => u8[z * plane + r * nx + c], Infinity, mk && ((c, r) => mk[z * plane + r * nx + c]));
   drawCam(ax, z);
   if (nz > 1) cross(ax, cur.x, cur.y, nx, ny);
   if (nz > 1) {
     // coronal: fixed y; rows top = highest z.  Only slices rebuilt so far are shown.
     const co = $('co').getContext('2d'), hide = nz - shown;
-    grayImage(co, nx, nz, (c, r) => u8[(nz - 1 - r) * plane + cur.y * nx + c], Infinity);
+    grayImage(co, nx, nz, (c, r) => u8[(nz - 1 - r) * plane + cur.y * nx + c], Infinity, mk && ((c, r) => mk[(nz - 1 - r) * plane + cur.y * nx + c]));
     if (hide > 0) { co.fillStyle = '#000'; co.fillRect(0, 0, nx, hide); }
     cross(co, cur.x, nz - 1 - z, nx, nz);
     const sa = $('sa').getContext('2d');
-    grayImage(sa, ny, nz, (c, r) => u8[(nz - 1 - r) * plane + c * nx + cur.x]);
+    grayImage(sa, ny, nz, (c, r) => u8[(nz - 1 - r) * plane + c * nx + cur.x], Infinity, mk && ((c, r) => mk[(nz - 1 - r) * plane + c * nx + cur.x]));
     if (hide > 0) { sa.fillStyle = '#000'; sa.fillRect(0, 0, ny, hide); }
     cross(sa, cur.y, nz - 1 - z, ny, nz);
   }
@@ -630,7 +687,7 @@ function hook(id, fn) {
   cv.addEventListener('pointerdown', e => { go(e); cv.setPointerCapture(e.pointerId); const mv = ev => go(ev); cv.addEventListener('pointermove', mv); cv.addEventListener('pointerup', () => cv.removeEventListener('pointermove', mv), { once: true }); });
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-hook('ax', (c, r) => { cur.x = clamp(c, 0, V.nx - 1); cur.y = clamp(r, 0, V.ny - 1); });
+hook('ax', (c, r) => { if (marking) { markAt(clamp(c, 0, V.nx - 1), clamp(r, 0, V.ny - 1)); return; } cur.x = clamp(c, 0, V.nx - 1); cur.y = clamp(r, 0, V.ny - 1); });
 hook('co', (c, r) => { cur.x = clamp(c, 0, V.nx - 1); cur.z = clamp(V.nz - 1 - r, 0, V.nz - 1); $('zs').value = cur.z; });
 hook('sa', (c, r) => { cur.y = clamp(c, 0, V.ny - 1); cur.z = clamp(V.nz - 1 - r, 0, V.nz - 1); $('zs').value = cur.z; });
 $('zs').oninput = () => { cur.z = +$('zs').value; drawAll(); if (vol3 && $('vCut').checked) updateTexture(shown); };
@@ -638,13 +695,336 @@ $('replay').onclick = () => { if (V) reconstruct(); };
 $('win').onchange = () => { if (!V) return; windowVolume(); drawAll(); if (vol3) { vol3.src = downsample3D(); updateTexture(shown); } };
 $('camBtn').onclick = () => { camOn = !camOn; $('camBtn').classList.toggle('on', camOn); drawAll(); };
 
+// ============================ TUMOUR FINDER AND 3D ESTIMATE =============================
+// Image processing only (no AI): find the head, peel off scalp and skull, then look for an unusually bright,
+// one-sided area inside the brain. Symmetric bright areas (e.g. CSF on T2) are down-weighted.
+const BIG = 1e20;
+function edt1d(f, n, sp, d, v, zz) {
+  let k = 0; v[0] = 0; zz[0] = -BIG; zz[1] = BIG;
+  for (let q = 1; q < n; q++) {
+    const Q = q * sp; let P = v[k] * sp, x = ((f[q] + Q * Q) - (f[v[k]] + P * P)) / (2 * (Q - P));
+    while (x <= zz[k]) { k--; P = v[k] * sp; x = ((f[q] + Q * Q) - (f[v[k]] + P * P)) / (2 * (Q - P)); }
+    k++; v[k] = q; zz[k] = x; zz[k + 1] = BIG;
+  }
+  k = 0;
+  for (let q = 0; q < n; q++) { const Q = q * sp; while (zz[k + 1] < Q) k++; const P = v[k] * sp; d[q] = (Q - P) * (Q - P) + f[v[k]]; }
+}
+// Euclidean distance (in mm, or pixels if spacing is 1) from each inside voxel to the nearest outside voxel
+function edt(mask, nx, ny, nz = 1, sp = [1, 1, 1]) {
+  const N = nx * ny * nz, g = new Float64Array(N);
+  for (let i = 0; i < N; i++) g[i] = mask[i] ? BIG : 0;
+  const m = Math.max(nx, ny, nz), f = new Float64Array(m), d = new Float64Array(m), v = new Int32Array(m), zz = new Float64Array(m + 1);
+  const pass = (n, sp, idx) => { for (let i = 0; i < n; i++) f[i] = g[idx(i)]; edt1d(f, n, sp, d, v, zz); for (let i = 0; i < n; i++) g[idx(i)] = d[i]; };
+  for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) { const o = (z * ny + y) * nx; pass(nx, sp[0], i => o + i); }
+  for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) { const o = z * nx * ny + x; pass(ny, sp[1], i => o + i * nx); }
+  if (nz > 1) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const o = y * nx + x; pass(nz, sp[2], i => o + i * nx * ny); }
+  const out = new Float32Array(N);
+  for (let i = 0; i < N; i++) out[i] = Math.min(1e4, Math.sqrt(g[i]));
+  return out;
+}
+function blur2(src, w, h, r) {                      // box blur, run twice (close to Gaussian)
+  let a = Float32Array.from(src), b = new Float32Array(w * h);
+  for (let it = 0; it < 2; it++) {
+    for (let y = 0; y < h; y++) { let acc = 0; const o = y * w; for (let x = -r; x <= r; x++) acc += a[o + clamp(x, 0, w - 1)];
+      for (let x = 0; x < w; x++) { b[o + x] = acc / (2 * r + 1); acc += a[o + clamp(x + r + 1, 0, w - 1)] - a[o + clamp(x - r, 0, w - 1)]; } }
+    for (let x = 0; x < w; x++) { let acc = 0; for (let y = -r; y <= r; y++) acc += b[clamp(y, 0, h - 1) * w + x];
+      for (let y = 0; y < h; y++) { a[y * w + x] = acc / (2 * r + 1); acc += b[clamp(y + r + 1, 0, h - 1) * w + x] - b[clamp(y - r, 0, h - 1) * w + x]; } }
+  }
+  return a;
+}
+function components(mask, w, h) {                  // 4-connected labels, returns list of pixel arrays
+  const lab = new Int32Array(w * h), out = [], st = new Int32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    if (!mask[i] || lab[i]) continue;
+    let sp = 0, px = []; st[sp++] = i; lab[i] = out.length + 1;
+    while (sp) { const j = st[--sp]; px.push(j); const x = j % w, y = (j / w) | 0;
+      for (const k of [x > 0 ? j - 1 : -1, x < w - 1 ? j + 1 : -1, y > 0 ? j - w : -1, y < h - 1 ? j + w : -1]) if (k >= 0 && mask[k] && !lab[k]) { lab[k] = out.length + 1; st[sp++] = k; } }
+    out.push(px);
+  }
+  return out;
+}
+function largest(mask, w, h) { const c = components(mask, w, h); const m = new Uint8Array(w * h); if (c.length) { c.sort((a, b) => b.length - a.length); for (const j of c[0]) m[j] = 1; } return m; }
+function fillHoles(mask, w, h) {
+  const out = new Uint8Array(mask), seen = new Uint8Array(w * h), st = [];
+  for (let x = 0; x < w; x++) { st.push(x, (h - 1) * w + x); } for (let y = 0; y < h; y++) { st.push(y * w, y * w + w - 1); }
+  while (st.length) { const j = st.pop(); if (seen[j] || mask[j]) continue; seen[j] = 1; const x = j % w, y = (j / w) | 0;
+    if (x > 0) st.push(j - 1); if (x < w - 1) st.push(j + 1); if (y > 0) st.push(j - w); if (y < h - 1) st.push(j + w); }
+  for (let i = 0; i < w * h; i++) if (!mask[i] && !seen[i]) out[i] = 1;
+  return out;
+}
+const median = arr => { const s = Float32Array.from(arr).sort(); return s.length ? s[s.length >> 1] : 0; };
+function otsu(vals) {
+  const hist = new Float64Array(256); for (const v of vals) hist[clamp(v | 0, 0, 255)]++;
+  let tot = vals.length, sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
+  let wB = 0, sB = 0, best = 0, t = 50;
+  for (let i = 0; i < 256; i++) { wB += hist[i]; if (!wB) continue; const wF = tot - wB; if (!wF) break; sB += i * hist[i];
+    const mB = sB / wB, mF = (sum - sB) / wF, b = wB * wF * (mB - mF) ** 2; if (b > best) { best = b; t = i; } }
+  return t;
+}
+// Head and brain masks for one slice (b = lightly blurred 0..255 image)
+function brainMasks(b, w, h, thr) {
+  const head0 = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) head0[i] = b[i] > thr ? 1 : 0;
+  const head = fillHoles(largest(head0, w, h), w, h);
+  let area = 0; for (let i = 0; i < w * h; i++) area += head[i];
+  if (area < w * h * 0.02) return null;
+  const R = Math.sqrt(area / Math.PI), dh = edt(head, w, h);
+  const br0 = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) br0[i] = dh[i] > 0.1 * R ? 1 : 0;
+  const brain = fillHoles(largest(br0, w, h), w, h), db = edt(brain, w, h), inner = new Uint8Array(w * h);
+  let bArea = 0, cx = 0; for (let i = 0; i < w * h; i++) { inner[i] = db[i] > 0.05 * R ? 1 : 0; if (brain[i]) { bArea++; cx += i % w; } }
+  return { head, brain, inner, R, bArea, cx: bArea ? cx / bArea : w / 2 };
+}
+function brainStats(b, brain) { const v = []; for (let i = 0; i < b.length; i += 2) if (brain[i]) v.push(b[i]); const m = median(v); const mad = median(v.map(x => Math.abs(x - m))) * 1.4826; return { m, mad }; }
+function pickTumour2D(b, w, h, M, st) {
+  const thr = st.m + Math.max(3.5 * st.mad, 25), cand = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) cand[i] = M.inner[i] && b[i] > thr ? 1 : 0;
+  let best = null, bestS = 0;
+  for (const px of components(cand, w, h)) {
+    if (px.length < Math.max(15, M.bArea * 0.0015)) continue;
+    let ex = 0, sym = 0; for (const j of px) { ex += b[j] - st.m; const x = j % w, mx = Math.round(2 * M.cx - x); if (mx >= 0 && mx < w && cand[j - x + mx]) sym++; }
+    const score = px.length * (ex / px.length) * (1 - 0.85 * sym / px.length);
+    if (score > bestS) { bestS = score; best = px; }
+  }
+  if (!best) return null;
+  const t = new Uint8Array(w * h); for (const j of best) t[j] = 1;
+  return dilate(fillHoles(t, w, h), w, h);
+}
+function dilate(m, w, h) { const o = new Uint8Array(m); for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; if (!m[i] && (m[i - 1] || m[i + 1] || m[i - w] || m[i + w])) o[i] = 1; } return o; }
+function growFrom(b, w, h, brain, st, seed) {        // region grow from a clicked point (2D)
+  const v0 = b[seed], bright = v0 >= st.m, cut = (v0 + st.m) / 2, ok = i => brain[i] && (bright ? b[i] >= cut : b[i] <= cut);
+  if (!ok(seed)) return null;
+  const m = new Uint8Array(w * h), q = [seed]; m[seed] = 1; let n = 0;
+  while (q.length && n < w * h * 0.35) { const j = q.pop(); n++; const x = j % w, y = (j / w) | 0;
+    for (const k of [x > 0 ? j - 1 : -1, x < w - 1 ? j + 1 : -1, y > 0 ? j - w : -1, y < h - 1 ? j + w : -1]) if (k >= 0 && !m[k] && ok(k)) { m[k] = 1; q.push(k); } }
+  return dilate(fillHoles(m, w, h), w, h);
+}
+const smooth01 = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+function sample(img, w, h, u, v) {
+  if (u < 0 || v < 0 || u > w - 1 || v > h - 1) return 0;
+  const x0 = u | 0, y0 = v | 0, x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1), fx = u - x0, fy = v - y0;
+  return (img[y0 * w + x0] * (1 - fx) + img[y0 * w + x1] * fx) * (1 - fy) + (img[y1 * w + x0] * (1 - fx) + img[y1 * w + x1] * fx) * fy;
+}
+// Estimated 3D head from ONE axial image: the slice is treated as the widest level of an ellipsoid-shaped head,
+// smaller copies make the levels above and below, and the tumour becomes a dome whose middle slice matches the image.
+function buildEstimate(src, override = null) {
+  let { img, w, h } = src;
+  const sc = Math.min(1, 200 / Math.max(w, h));
+  if (sc < 1) { const W = Math.round(w * sc), H = Math.round(h * sc), o = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) o[y * W + x] = sample(img, w, h, x / sc, y / sc);
+    img = o; w = W; h = H; }
+  const b = blur2(img, w, h, 1), vals = []; for (let i = 0; i < w * h; i += 3) vals.push(b[i]);
+  const M = brainMasks(b, w, h, Math.max(otsu(vals) * 0.5, 12));
+  if (!M) return null;
+  // crop to the head
+  let x0 = w, x1 = 0, y0 = h, y1 = 0; for (let i = 0; i < w * h; i++) if (M.head[i]) { const x = i % w, y = (i / w) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  x0 = Math.max(0, x0 - 6); y0 = Math.max(0, y0 - 6); x1 = Math.min(w - 1, x1 + 6); y1 = Math.min(h - 1, y1 + 6);
+  const W = x1 - x0 + 1, H = y1 - y0 + 1, crop = a => { const o = new (a.constructor)(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) o[y * W + x] = a[(y + y0) * w + x + x0]; return o; };
+  const I = crop(img), B = crop(b), head = crop(M.head), brain = crop(M.brain), inner = crop(M.inner);
+  for (let i = 0; i < W * H; i++) if (!head[i]) I[i] = 0;          // drop frames, labels, background
+  const st = brainStats(B, brain), MM = { ...M, head, brain, inner, cx: M.cx - x0 };
+  let T = override ? crop(override) : pickTumour2D(B, W, H, MM, st);
+  // brain size and scale
+  let bx0 = W, bx1 = 0, cx = 0, cy = 0, nb = 0, hA = 0; for (let i = 0; i < W * H; i++) { if (brain[i]) { const x = i % W; bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); cx += x; cy += (i / W) | 0; nb++; } if (head[i]) hA++; }
+  cx /= nb; cy /= nb;
+  const brainWcm = +$('brainW').value || 13.5, mm = brainWcm * 10 / Math.max(1, bx1 - bx0);
+  const aB = Math.sqrt(nb / Math.PI), aH = Math.sqrt(hA / Math.PI), cB = 0.75 * (bx1 - bx0) / 2, cH = cB + (aH - aB);
+  const nz = 2 * Math.ceil(cH) + 1, zc = (nz - 1) / 2, plane = W * H;
+  // background slice: tumour painted over with nearby brain
+  const bnt = new Float32Array(plane), ib = new Float32Array(plane);
+  for (let i = 0; i < plane; i++) { const k = brain[i] && !(T && T[i]) ? 1 : 0; bnt[i] = k; ib[i] = I[i] * k; }
+  const num = blur2(ib, W, H, 6), den = blur2(bnt, W, H, 6), Ibg = Float32Array.from(I);
+  if (T) for (let i = 0; i < plane; i++) if (T[i]) Ibg[i] = den[i] > 0.05 ? num[i] / den[i] : st.m;
+  const Is = blur2(Ibg, W, H, 3);
+  const bg = new Uint8Array(plane * nz);
+  for (let z = 0; z < nz; z++) {
+    const dz = Math.abs(z - zc) / cH, s = Math.sqrt(Math.max(0, 1 - dz * dz)); if (s < 0.08) continue;
+    const t = smooth01(0.3, 0.9, dz), o = z * plane;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const u = cx + (x - cx) / s, v = cy + (y - cy) / s;
+      bg[o + y * W + x] = clamp((1 - t) * sample(Ibg, W, H, u, v) + t * sample(Is, W, H, u, v), 0, 255);
+    }
+  }
+  const full = Uint8Array.from(bg), mask = new Uint8Array(plane * nz);
+  let focus = { x: Math.round(cx), y: Math.round(cy), z: Math.round(zc) };
+  if (T) {
+    const D = edt(T, W, H); let Rt = 0, area = 0, tx = 0, ty = 0;
+    for (let i = 0; i < plane; i++) if (T[i]) { Rt = Math.max(Rt, D[i]); area++; tx += i % W; ty += (i / W) | 0; }
+    const Ht = Math.sqrt(area / Math.PI);
+    for (let i = 0; i < plane; i++) if (T[i]) {
+      const hz = Ht * Math.sqrt(Math.max(0, 1 - (1 - D[i] / Rt) ** 2));
+      for (let dz = -Math.floor(hz); dz <= Math.floor(hz); dz++) { const j = Math.round(zc + dz) * plane + i; mask[j] = 1; full[j] = clamp(I[i], 0, 255); }
+    }
+    focus = { x: Math.round(tx / area), y: Math.round(ty / area), z: Math.round(zc) };
+  }
+  return { nx: W, ny: H, nz, sx: mm, sy: mm, sz: mm, u8: Uint8Array.from(full), full, bg, mask, estimated: true, origZ: Math.round(zc), focus,
+    base: { I, B, W, H, brain, st, cx, cy, cH, zc }, src, found: !!T, manual: !!override, modality: 'MR', hu: false };
+}
+// Tumour finder for a real 3D series (works slice by slice, then joins the pieces in 3D)
+function findTumour3D() {
+  const { nx, ny, nz } = V, plane = nx * ny;
+  // work on a gentler contrast than the display (top 0.1% as white), so bright tumours are not clipped together with the brain
+  let u8 = V.u8;
+  if (V.f32) { const smp = []; for (let i = 0; i < V.f32.length; i += 11) smp.push(V.f32[i]); smp.sort((p, q) => p - q);
+    const lo = smp[Math.floor(smp.length * .01)], hi = smp[Math.floor(smp.length * .999)] || lo + 1; u8 = new Uint8Array(V.f32.length);
+    for (let i = 0; i < u8.length; i++) u8[i] = clamp((V.f32[i] - lo) / (hi - lo) * 255, 0, 255); }
+  const brain3 = new Uint8Array(plane * nz), inner3 = new Uint8Array(plane * nz), B3 = new Float32Array(plane * nz);
+  const vals = []; for (let i = 0; i < u8.length; i += 7) vals.push(u8[i]);
+  const thr = Math.max(otsu(vals) * 0.5, 12); let cxs = 0, cn = 0;
+  for (let z = 0; z < nz; z++) {
+    const b = blur2(u8.subarray(z * plane, (z + 1) * plane), nx, ny, 1); B3.set(b, z * plane);
+    const M = brainMasks(b, nx, ny, thr); if (!M) continue;
+    brain3.set(M.brain, z * plane); inner3.set(M.inner, z * plane); cxs += M.cx * M.bArea; cn += M.bArea;
+  }
+  if (!cn) return null;
+  const cxg = cxs / cn, st = brainStats(B3, brain3), cut = st.m + Math.max(3.5 * st.mad, 25);
+  const cand = new Uint8Array(plane * nz); for (let i = 0; i < cand.length; i++) cand[i] = inner3[i] && B3[i] > cut ? 1 : 0;
+  // 3D components (6-connected)
+  const lab = new Int32Array(cand.length), stack = new Int32Array(cand.length); let best = null, bestS = 0, L = 0;
+  for (let i = 0; i < cand.length; i++) {
+    if (!cand[i] || lab[i]) continue; L++; let sp = 0, px = [], ex = 0, sym = 0; stack[sp++] = i; lab[i] = L;
+    while (sp) { const j = stack[--sp]; px.push(j); ex += B3[j] - st.m; const x = j % nx, y = ((j / nx) | 0) % ny, z = (j / plane) | 0;
+      const mx = Math.round(2 * cxg - x); if (mx >= 0 && mx < nx && cand[j - x + mx]) sym++;
+      for (const k of [x > 0 ? j - 1 : -1, x < nx - 1 ? j + 1 : -1, y > 0 ? j - nx : -1, y < ny - 1 ? j + nx : -1, z > 0 ? j - plane : -1, z < nz - 1 ? j + plane : -1])
+        if (k >= 0 && cand[k] && !lab[k]) { lab[k] = L; stack[sp++] = k; } }
+    const score = px.length * (ex / px.length) * (1 - 0.85 * sym / px.length);
+    if (px.length >= 30 && score > bestS) { bestS = score; best = px; }
+  }
+  V.brain3 = brain3; V.st = st; V.B3 = B3;
+  if (!best) return null;
+  const mask = new Uint8Array(plane * nz); for (const j of best) mask[j] = 1;
+  for (let z = 0; z < nz; z++) { const f = fillHoles(mask.subarray(z * plane, (z + 1) * plane), nx, ny); mask.set(f, z * plane); }
+  return mask;
+}
+function setTumourMask(mask) {                       // real series: remember the scan with and without the tumour
+  V.mask = mask; V.full = Uint8Array.from(V.u8); V.bg = Uint8Array.from(V.u8);
+  let m = 100; { const v = []; const b3 = V.brain3; for (let i = 0; i < V.u8.length; i += 13) if ((!b3 || b3[i]) && !mask[i]) v.push(V.u8[i]); if (v.length) m = median(v); }
+  let n = 0, tx = 0, ty = 0, tz = 0; const plane = V.nx * V.ny;
+  for (let i = 0; i < mask.length; i++) if (mask[i]) { V.bg[i] = m; n++; tx += i % V.nx; ty += ((i / V.nx) | 0) % V.ny; tz += (i / plane) | 0; }
+  if (n) V.focus = { x: Math.round(tx / n), y: Math.round(ty / n), z: Math.round(tz / n) };
+  V.found = n > 0;
+}
+function prepareGrowth() {
+  if (!V.mask) return;
+  const { nx, ny, nz } = V, D = edt(V.mask, nx, ny, nz, [V.sx, V.sy, V.sz]), idx = []; let R = 0;
+  for (let i = 0; i < V.mask.length; i++) if (V.mask[i]) { idx.push(i); R = Math.max(R, D[i]); }
+  V.tIdx = Int32Array.from(idx); V.tD = Float32Array.from(idx.map(i => D[i])); V.tR = R; V.full0 = V.full; V.mask0 = Uint8Array.from(V.mask);
+  V.zRange = (() => { const plane = nx * ny; let a = nz, b = -1; for (let z = 0; z < nz; z++) { let c = 0; for (let i = z * plane; i < (z + 1) * plane; i += 5) if (V.bg[i] > 20) c++; if (c > 20) { a = Math.min(a, z); b = z; } } return [a, Math.max(a, b)]; })();
+}
+let growth = 1;
+function applyGrowth(g) {
+  growth = g; if (!V?.tIdx) return;
+  const thr = V.tR * (1 - g) - 1e-6;
+  for (let k = 0; k < V.tIdx.length; k++) { const i = V.tIdx[k]; const on = g > 0 && V.tD[k] >= thr; V.mask[i] = on ? 1 : 0; V.u8[i] = on ? V.full0[i] : V.bg[i]; }
+}
+function measureTumour() {
+  if (!V?.tIdx) return null;
+  const { nx, ny, sx, sy, sz } = V, plane = nx * ny, pts = [], perZ = new Map(); let n = 0;
+  for (let k = 0; k < V.tIdx.length; k++) { const i = V.tIdx[k]; if (!V.mask[i]) continue; n++; const z = (i / plane) | 0; perZ.set(z, (perZ.get(z) || 0) + 1);
+    if (pts.length < 6000 || Math.random() < 6000 / V.tIdx.length) pts.push([(i % nx) * sx, (((i / nx) | 0) % ny) * sy, z * sz]); }
+  if (!n) return { n: 0, d: 0, ax: 0, vol: 0, perZ };
+  let d = 0, axd = 0;
+  for (let k = 0; k < 80; k++) { const yy = 1 - 2 * (k + .5) / 80, r = Math.sqrt(1 - yy * yy), t = k * 2.39996, dir = [Math.cos(t) * r, Math.sin(t) * r, yy];
+    let lo = Infinity, hi = -Infinity; for (const p of pts) { const v = p[0] * dir[0] + p[1] * dir[1] + p[2] * dir[2]; if (v < lo) lo = v; if (v > hi) hi = v; } d = Math.max(d, hi - lo); }
+  for (let k = 0; k < 36; k++) { const a = k * Math.PI / 36, c = Math.cos(a), s2 = Math.sin(a); let lo = Infinity, hi = -Infinity; for (const p of pts) { const v = p[0] * c + p[1] * s2; if (v < lo) lo = v; if (v > hi) hi = v; } axd = Math.max(axd, hi - lo); }
+  const vox = Math.max(sx, 0.4), pad = vox;   // a voxel's own width
+  return { n, d: (d + pad) / 10, ax: (axd + pad) / 10, vol: n * sx * sy * sz / 1000, perZ };
+}
+// --------- the tumour panel: status, numbers, growth, slabs ---------
+let outlineOn = true, marking = false, slabSel = -1;
+function tumourPanel() {
+  const card = $('tumCard'); card.classList.toggle('hidden', !V || V.modality === 'demo' && !V.tIdx);
+  if (!V) return;
+  const has = !!V.tIdx, m = measureTumour();
+  const side = V.focus && V.focus.x < V.nx / 2 ? 'left' : 'right';
+  $('tumState').className = 'det-state ' + (has ? 'ok' : '');
+  $('tumState').innerHTML = has
+    ? `${V.manual ? '<b>Tumour marked.</b>' : `<b>Found a possible tumour</b>: an unusually bright area on the ${side} side of the picture.`} It is shown in <b style="color:#c2412d">red</b>. Not the right spot? Press “Mark the tumour myself” and click on it.`
+    : `<b>No clear tumour found automatically.</b> Press “Mark the tumour myself”, then click on the tumour in the picture.`;
+  $('tumTools').classList.toggle('hidden', !has);
+  $('tumStats').innerHTML = has && m ? `<div><b>${m.d.toFixed(1)} cm</b><span>greatest size</span></div><div><b>${m.ax.toFixed(1)} cm</b><span>across (top view)</span></div><div><b>${m.vol < 10 ? m.vol.toFixed(1) : m.vol.toFixed(0)} cm³</b><span>volume</span></div>` : '';
+  $('scaleRow').classList.toggle('hidden', !V.estimated);
+  $('growLbl').textContent = growth >= 0.995 ? 'Full size (as in the scan)' : growth <= 0.005 ? 'Just starting: a few cells' : `Growing: ${Math.round(growth * 100)}% of the way to its size in the scan (simulated)`;
+  slabs(m);
+}
+function slabs(m) {
+  const wrap = $('slabWrap'); if (!V || V.nz < 4) { wrap.classList.add('hidden'); return; }
+  wrap.classList.remove('hidden');
+  const t = +$('slabT').value, slabMM = t * 10, [z0, z1] = V.zRange || [0, V.nz - 1], per = Math.max(1, Math.round(slabMM / V.sz));
+  const n = Math.max(1, Math.ceil((z1 - z0 + 1) / per)), list = [];
+  for (let k = 0; k < n; k++) { const hi = z1 - k * per, lo = Math.max(z0, hi - per + 1); let c = 0; if (m) for (let z = lo; z <= hi; z++) c += m.perZ.get(z) || 0; list.push({ k, lo, hi, mid: Math.round((lo + hi) / 2), c }); }
+  const hits = list.filter(s => s.c > 0);
+  $('slabO').textContent = t.toFixed(1) + ' cm';
+  $('slabInfo').innerHTML = hits.length ? `The brain makes <b>${n} slabs</b> of ${t.toFixed(1)} cm. The tumour is in <b>${hits.length === 1 ? 'slab ' + (hits[0].k + 1) : 'slabs ' + (hits[0].k + 1) + '–' + (hits[hits.length - 1].k + 1)}</b>${m && m.perZ.size ? `, spanning about <b>${((Math.max(...m.perZ.keys()) - Math.min(...m.perZ.keys()) + 1) * V.sz / 10).toFixed(1)} cm</b> from top to bottom` : ''}.` : `The brain makes ${n} slabs of ${t.toFixed(1)} cm.`;
+  const box = $('slabs'); box.innerHTML = '';
+  for (const sl of list) {
+    const d = document.createElement('div'); d.className = 'slab' + (sl.c ? ' hit' : '') + (slabSel === sl.k ? ' on' : '');
+    const cv = document.createElement('canvas'); cv.width = V.nx; cv.height = V.ny; d.append(cv);
+    const lab = document.createElement('span'); lab.textContent = sl.k + 1; d.append(lab);
+    drawSlice(cv.getContext('2d'), sl.mid, true);
+    d.onclick = () => { slabSel = sl.k; cur.z = sl.mid; $('zs').value = cur.z; drawAll(); slabs(measureTumour()); if (vol3 && $('vCut').checked) updateTexture(shown); };
+    box.append(d);
+  }
+}
+function drawSlice(cx, z, tint) {
+  const { nx, ny, u8, mask } = V, plane = nx * ny, img = cx.createImageData(nx, ny), d = img.data;
+  for (let i = 0; i < plane; i++) { const v = u8[z * plane + i], q = i * 4, t = tint && mask && mask[z * plane + i];
+    d[q] = t ? 120 + v * 0.53 : v; d[q + 1] = t ? 30 + v * 0.25 : v; d[q + 2] = t ? 25 + v * 0.2 : v; d[q + 3] = 255; }
+  cx.putImageData(img, 0, 0);
+}
+let growRaf = 0;
+function refreshGrowth() {
+  if (growRaf) return;
+  growRaf = requestAnimationFrame(() => { growRaf = 0; drawAll(); tumourPanel(); if (vol3) { vol3.src = downsample3D(); lastTexK = -1; updateTexture(shown); } });
+}
+$('tumGrow').oninput = () => { applyGrowth(+$('tumGrow').value); refreshGrowth(); };
+let playing = 0;
+$('tumPlay').onclick = () => {
+  if (playing) { cancelAnimationFrame(playing); playing = 0; $('tumPlay').textContent = '▶ Play'; return; }
+  const t0 = performance.now(); $('tumPlay').textContent = '❚❚ Pause';
+  const step = () => { const g = Math.min(1, (performance.now() - t0) / 5000); $('tumGrow').value = g; applyGrowth(g); drawAll(); tumourPanel(); if (vol3) { vol3.src = downsample3D(); lastTexK = -1; updateTexture(shown); }
+    if (g < 1) playing = requestAnimationFrame(step); else { playing = 0; $('tumPlay').textContent = '▶ Play'; } };
+  playing = requestAnimationFrame(step);
+};
+$('slabT').oninput = () => { slabSel = -1; slabs(measureTumour()); };
+$('outlineBtn').onclick = () => { outlineOn = !outlineOn; $('outlineBtn').textContent = outlineOn ? 'Hide red outline' : 'Show red outline'; drawAll(); };
+$('markBtn').onclick = () => { marking = !marking; document.body.classList.toggle('marking', marking); $('markBtn').textContent = marking ? 'Now click the tumour in the top-down view…' : '✎ Mark the tumour myself'; };
+let brainWTimer = 0;
+$('brainW').oninput = () => { clearTimeout(brainWTimer); brainWTimer = setTimeout(() => { if (V?.estimated) { const nv = buildEstimate(V.src, V.manual ? V.overrideMask : null); if (nv) { nv.name = V.name; nv.notes = []; nv.overrideMask = V.overrideMask; showVolume(nv); } } }, 500); };
+function markAt(x, y) {
+  marking = false; document.body.classList.remove('marking'); $('markBtn').textContent = '✎ Mark the tumour myself';
+  if (V.estimated) {
+    const B = V.base, dz = Math.abs(cur.z - B.zc) / B.cH, s = Math.sqrt(Math.max(0.08, 1 - dz * dz));
+    const u = Math.round(B.cx + (x - B.cx) / s), v = Math.round(B.cy + (y - B.cy) / s);
+    if (u < 0 || v < 0 || u >= B.W || v >= B.H) return;
+    const T = growFrom(B.B, B.W, B.H, B.brain, B.st, v * B.W + u);
+    if (!T) { msg('That spot is outside the brain or looks like normal tissue. Try clicking right on the tumour.'); return; }
+    // the override is in the cropped image: rebuild from the cropped image so coordinates match
+    const nv = buildEstimate({ img: B.I, w: B.W, h: B.H }, T);
+    if (nv) { nv.name = V.name; nv.notes = []; nv.overrideMask = T; showVolume(nv); }
+    return;
+  }
+  // real series: grow in 3D from the clicked voxel, limited to 5 cm around it
+  const { nx, ny, nz } = V, plane = nx * ny, B3 = V.B3 || V.u8, st = V.st || brainStats(V.u8, new Uint8Array(V.u8.length).fill(1));
+  if (V.full0) { V.u8.set(V.full0); }
+  const seed = cur.z * plane + y * nx + x, v0 = B3[seed], bright = v0 >= st.m, cut = (v0 + st.m) / 2;
+  const lim2 = (50) ** 2, ok = j => (!V.brain3 || V.brain3[j]) && (bright ? B3[j] >= cut : B3[j] <= cut);
+  if (!ok(seed)) { msg('That spot looks like normal tissue. Try clicking right on the tumour.'); return; }
+  const mask = new Uint8Array(plane * nz), q = [seed]; mask[seed] = 1;
+  while (q.length) { const j = q.pop(), jx = j % nx, jy = ((j / nx) | 0) % ny, jz = (j / plane) | 0;
+    for (const k of [jx > 0 ? j - 1 : -1, jx < nx - 1 ? j + 1 : -1, jy > 0 ? j - nx : -1, jy < ny - 1 ? j + nx : -1, jz > 0 ? j - plane : -1, jz < nz - 1 ? j + plane : -1]) {
+      if (k < 0 || mask[k] || !ok(k)) continue; const kx = k % nx, ky = ((k / nx) | 0) % ny, kz = (k / plane) | 0;
+      if (((kx - x) * V.sx) ** 2 + ((ky - y) * V.sy) ** 2 + ((kz - cur.z) * V.sz) ** 2 > lim2) continue; mask[k] = 1; q.push(k); } }
+  setTumourMask(mask); V.manual = true; prepareGrowth(); applyGrowth(1); $('tumGrow').value = 1;
+  if (vol3) setupVolume(); refreshGrowth();
+}
+
 // ---------------------------------- 3D volume ------------------------------------------
 let vol3 = null;
-function downsample3D() {
+function downsample3D() {   // with a tumour: brain tissue uses 0-190, the tumour 255 (drawn red)
   const f = [V.nx, V.ny, V.nz].map(n => Math.ceil(n / 256)), [ox, oy, oz] = [Math.ceil(V.nx / f[0]), Math.ceil(V.ny / f[1]), Math.ceil(V.nz / f[2])];
-  if (f.every(v => v === 1)) return { data: V.u8, ox, oy, oz, f };
+  const mk = V.mask, val = i => mk ? (mk[i] ? 255 : V.u8[i] * 0.745) : V.u8[i];
+  if (f.every(v => v === 1) && !mk) return { data: V.u8, ox, oy, oz, f };
   const d = new Uint8Array(ox * oy * oz);
-  for (let z = 0; z < oz; z++) for (let y = 0; y < oy; y++) for (let x = 0; x < ox; x++) d[(z * oy + y) * ox + x] = V.u8[(z * f[2] * V.ny + y * f[1]) * V.nx + x * f[0]];
+  for (let z = 0; z < oz; z++) for (let y = 0; y < oy; y++) for (let x = 0; x < ox; x++) d[(z * oy + y) * ox + x] = val((z * f[2] * V.ny + y * f[1]) * V.nx + x * f[0]);
   return { data: d, ox, oy, oz, f };
 }
 function setupVolume() {
@@ -659,7 +1039,10 @@ function setupVolume() {
       const cm = new Uint8Array(256 * 4);
       for (let i = 0; i < 256; i++) { const t = i / 255; cm.set([Math.min(255, 255 * (t * 1.08)), Math.min(255, 255 * (t * 1.0)), Math.min(255, 255 * (t * .92 + .04)), 255], i * 4); }
       const cmTex = new THREE.DataTexture(cm, 256, 1, THREE.RGBAFormat); cmTex.needsUpdate = true; cmTex.minFilter = cmTex.magFilter = THREE.LinearFilter;
-      vol3 = { renderer, camera, controls, scene, cmTex, mesh: null };
+      const ct = new Uint8Array(256 * 4);
+      for (let i = 0; i < 256; i++) { if (i <= 196) { const t = i / 196; ct.set([255 * Math.min(1, t * 1.05), 255 * t, 255 * Math.min(1, t * .95 + .03), 255], i * 4); } else ct.set([255, 96, 70, 255], i * 4); }
+      const cmTum = new THREE.DataTexture(ct, 256, 1, THREE.RGBAFormat); cmTum.needsUpdate = true; cmTum.minFilter = cmTum.magFilter = THREE.LinearFilter;
+      vol3 = { renderer, camera, controls, scene, cmTex, cmTum, mesh: null };
       controls.addEventListener('change', render3D);
       new ResizeObserver(resize3D).observe($('volPane'));
     }
@@ -670,7 +1053,7 @@ function setupVolume() {
     tex.format = THREE.RedFormat; tex.type = THREE.UnsignedByteType; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.unpackAlignment = 1; tex.needsUpdate = true;
     const uniforms = THREE.UniformsUtils.clone(VolumeRenderShader1.uniforms);
     uniforms.u_data.value = tex; uniforms.u_size.value.set(ox, oy, oz); uniforms.u_clim.value.set(0, 1);
-    uniforms.u_renderstyle.value = +$('vStyle').value; uniforms.u_renderthreshold.value = +$('vThr').value; uniforms.u_cmdata.value = vol3.cmTex;
+    uniforms.u_cmdata.value = V.mask ? vol3.cmTum : vol3.cmTex;
     const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VolumeRenderShader1.vertexShader, fragmentShader: VolumeRenderShader1.fragmentShader, side: THREE.BackSide });
     const geo = new THREE.BoxGeometry(ox, oy, oz); geo.translate(ox / 2 - .5, oy / 2 - .5, oz / 2 - .5);
     const mesh = new THREE.Mesh(geo, material);
@@ -682,7 +1065,7 @@ function setupVolume() {
     Object.assign(vol3, { mesh, group, tex, data, src, size: Math.max(ox * sx, oy * sy, oz * sz) });
     const cam = vol3.camera; cam.position.set(-160, -460, 330); cam.up.set(0, 0, 1); cam.zoom = 1; cam.lookAt(0, 0, 0);
     vol3.controls.target.set(0, 0, 0); vol3.controls.update();
-    resize3D();
+    applyStyle(); resize3D();
   } catch (e) {
     console.error(e); vol3 = null; $('volPane').classList.add('hidden'); $('volCtl').classList.add('hidden');
     msg('The 3D view needs WebGL 2, which this browser or device does not offer. The slice views still work.');
@@ -709,8 +1092,13 @@ function updateTexture(k) {
   data.set(src.data.subarray(0, zc * plane)); data.fill(0, zc * plane);
   vol3.tex.needsUpdate = true; render3D();
 }
-$('vStyle').onchange = () => { if (vol3) { vol3.mesh.material.uniforms.u_renderstyle.value = +$('vStyle').value; render3D(); } };
-$('vThr').oninput = () => { if (vol3) { vol3.mesh.material.uniforms.u_renderthreshold.value = +$('vThr').value; render3D(); } };
+function applyStyle() {
+  if (!vol3?.mesh) return; const u = vol3.mesh.material.uniforms, v = $('vStyle').value;
+  u.u_renderstyle.value = v === '0' ? 0 : 1; u.u_renderthreshold.value = v === '2' ? 0.86 : +$('vThr').value;
+  $('vThr').parentElement.classList.toggle('hidden', v !== '1'); render3D();
+}
+$('vStyle').onchange = applyStyle;
+$('vThr').oninput = applyStyle;
 $('vCut').onchange = () => { lastTexK = -1; updateTexture(shown); };
 
 // =================================== DETECTOR ==========================================
@@ -788,9 +1176,10 @@ async function runDetector() {
   try {
     setDet('ok', '<b>Looking at the slices…</b>');
     const sess = await getSession(), m = DET.meta, S = m.img_size || 224;
-    const zs = V.nz === 1 ? [0] : pickSlices(), res = [];
+    const zs = V.estimated ? [V.origZ] : V.nz === 1 ? [0] : pickSlices(), res = [];
     for (let i = 0; i < zs.length; i++) {
       setDet('ok', `<b>Looking at slice ${i + 1} of ${zs.length}…</b>`); await frame();
+      if (V.full0) { applyGrowth(1); $('tumGrow').value = 1; }
       const { t, box } = prep(zs[i], S, m.mean, m.std);
       if (gen !== GEN) return;
       const out = await sess.run({ input: new window.ort.Tensor('float32', t, [1, 3, S, S]) });
