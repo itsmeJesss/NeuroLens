@@ -95,9 +95,14 @@ python3 -m http.server 8000      # then open http://localhost:8000
 
 * **Growth stage** (slider or ▶ Play growth) grows the simulated mass from a few millimetres to full size.
   Metastases appear one after another; stones form, multiply and enlarge.
-* **Diameter:** the panel shows the largest diameter live (mm under 1 cm), the three dimensions, an approximate
-  volume, and the number of masses or stones. A yellow **ruler** on the model marks the measured diameter
-  (toggle it off with the checkbox). For stones the panel adds a general size note (under 5 mm often pass).
+* **Measurements (exact for the model):**
+  - **Greatest dimension in any direction**, found with a 3D caliper sweep. This is the measurement TNM staging uses, and the yellow ruler on the model marks it.
+  - **Longest axial diameter**: the longest line in the horizontal plane, which is how CT/MRI reports and RECIST measure.
+  - **Enclosed volume** of the mesh.
+  - For metastases and stones, the largest one plus the count.
+  - A **size-based staging note** checked against published sources (AJCC/IASLC 8th edition TNM for kidney, lung and pancreas; Milan and BCLC for HCC; micro/macro/giant pituitary adenoma; AUA guideline and passage-rate data for stones; the 3 cm gallstone cancer-risk threshold; ENETS/NCCN 2 cm rule for pancreatic NETs), with a link to each source.
+* **Case studies:** each condition links to a real, published, de-identified case report (BMJ Case Reports, BMC Neurology, Cureus, SAGE Open Medical Case Reports and others), summarised as presentation, imaging and size, treatment, outcome and a teaching point, with the full citation and a link to the original.
+
 * **Sliced view:** slabs 1.5–2.5 cm thick, cut **coronal** (front to back), **sagittal** (left to right) or
   **axial** (top to bottom). **Tray** lays every slice out face-on like a pathology tray; **In a row** keeps
   anatomical order. Cut faces are solid and coloured per part, for example kidney cortex, medulla and pelvis,

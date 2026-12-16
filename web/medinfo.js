@@ -339,7 +339,7 @@ export const CONDITIONS = {
     },
     pituitary: {
       title: 'Pituitary adenoma (PitNET)', sub: 'Benign tumour of the anterior pituitary; now termed pituitary neuroendocrine tumour.',
-      key: ['Microadenoma under 1 cm; macroadenoma 1 cm or more.', 'Prolactinoma is the most common functioning type: first-line treatment is a dopamine agonist (cabergoline).',
+      key: ['Microadenoma under 10 mm; macroadenoma 10 mm or more; giant adenoma about 40 mm or more.', 'Prolactinoma is the most common functioning type: first-line treatment is a dopamine agonist (cabergoline).',
         'Mass effect: bitemporal hemianopia, headache, hypopituitarism.'],
       sections: [
         ['Hormone excess', ['Prolactin: galactorrhoea, amenorrhoea, low libido.', 'GH: acromegaly (gigantism in children).', 'ACTH: Cushing disease.']],
@@ -355,7 +355,7 @@ export const CONDITIONS = {
       sections: [
         ['Types', ['Calcium oxalate / phosphate: radio-opaque.', 'Uric acid: radiolucent on X-ray, seen on CT; acidic urine, gout.', 'Struvite: urease-producing bacteria (Proteus), staghorn calculi.', 'Cystine: hexagonal crystals, inherited.']],
         ['Presentation', ['Renal colic (loin-to-groin pain), haematuria, nausea; fever if infected.']],
-        ['Management', ['Under 5 mm: usually pass spontaneously.', 'Distal ureteric 5-10 mm: alpha-blocker (tamsulosin) medical expulsive therapy.', 'Larger: shock-wave lithotripsy, ureteroscopy; renal stones over 2 cm: percutaneous nephrolithotomy (PCNL).']],
+        ['Management', ['Ureteric stones of 5 mm or less pass on their own in about 68% of cases; 5-10 mm in about 47%.', 'Uncomplicated ureteric stones of 10 mm or less can be observed; distal ones can be offered an alpha-blocker (medical expulsive therapy).', 'Kidney stones of 1-2 cm: shock-wave lithotripsy or ureteroscopy; over 2 cm: percutaneous nephrolithotomy (PCNL) first line.']],
       ],
     },
     rcc: {
@@ -397,6 +397,7 @@ export const CONDITIONS = {
       sections: [
         ['Risk factors', ['Female sex, age, obesity, pregnancy, rapid weight loss, family history.']],
         ['Complications', ['Biliary colic, acute cholecystitis, choledocholithiasis, cholangitis, gallstone pancreatitis, gallstone ileus.']],
+        ['Size', ['Stones of 3 cm or more carry roughly a tenfold higher gallbladder cancer risk than stones under 1 cm.']],
         ['Management', ['Laparoscopic cholecystectomy for symptomatic stones.', 'ERCP for stones in the common bile duct.']],
       ],
     },
@@ -447,30 +448,147 @@ export const CONDITIONS = {
         'Hypervascular on arterial-phase CT; somatostatin-receptor PET (Ga-68 DOTATATE).', 'Associated with MEN1.'],
       sections: [
         ['Grading', ['Ki-67 index: G1 under 3%, G2 3-20%, G3 over 20%.']],
-        ['Management', ['Surgery (distal pancreatectomy for tail tumours); somatostatin analogues for advanced disease.', 'Small incidental non-functional tumours (under 2 cm) may be watched.']],
+        ['Management', ['Surgery (distal pancreatectomy for tail tumours); somatostatin analogues for advanced disease.', 'Incidental non-functional tumours of 2 cm or smaller may be watched in selected patients (ENETS, NCCN).']],
       ],
     },
   },
 };
 
-// Short, size-based note under the diameter readout (one factor in staging, never the whole story)
+// Short, size-based note under the diameter readout (one factor in staging, never the whole story).
+// d = greatest dimension in cm (the measurement TNM uses); thresholds checked against the sources below.
 export function sizeNote(organ, cond, d, count) {
   const lung = d <= 1 ? 'T1a' : d <= 2 ? 'T1b' : d <= 3 ? 'T1c' : d <= 4 ? 'T2a' : d <= 5 ? 'T2b' : d <= 7 ? 'T3' : 'T4';
   const rules = {
     'brain/glioma': () => 'Glioma grade depends on histology and molecular markers, not size.',
-    'brain/meningioma': () => d < 3 ? 'Small and symptom-free meningiomas are often watched.' : 'Larger meningiomas are more likely to need treatment.',
-    'brain/pituitary': () => d < 1 ? 'Microadenoma (under 1 cm).' : d >= 4 ? 'Giant adenoma (4 cm or more).' : 'Macroadenoma (1 cm or more).',
-    'kidney/stones': () => d < 0.5 ? 'Under 5 mm: usually passes on its own.' : d < 1 ? '5-10 mm: may pass; medical expulsive therapy is an option for distal ureteric stones.' : d <= 2 ? 'Over 1 cm: usually needs a procedure (lithotripsy or ureteroscopy).' : 'Over 2 cm: PCNL is often considered.',
-    'kidney/rcc': () => d <= 4 ? 'Size range of T1a (4 cm or less), if confined to the kidney.' : d <= 7 ? 'Size range of T1b (over 4-7 cm), if confined.' : d <= 10 ? 'Size range of T2a (over 7-10 cm), if confined.' : 'Size range of T2b (over 10 cm), if confined.',
-    'liver/hcc': () => d <= 2 ? 'Single and 2 cm or less: BCLC very early stage (with preserved liver function).' : d <= 5 ? 'Single and 5 cm or less: within Milan criteria.' : 'Single tumour over 5 cm: outside Milan criteria.',
+    'brain/meningioma': () => 'No fixed size cut-off: symptoms, growth and location guide treatment; small symptom-free tumours are often watched with MRI.',
+    'brain/pituitary': () => d < 1 ? 'Microadenoma (under 10 mm).' : d >= 4 ? 'Giant adenoma (about 40 mm or more).' : 'Macroadenoma (10 mm or more).',
+    'kidney/stones': () => d <= 0.5 ? 'Ureteric stones of 5 mm or less pass on their own in about 68% of cases.' : d <= 1 ? '5-10 mm: about 47% pass on their own; distal ureteric stones of 10 mm or less can be offered alpha-blocker therapy.' : d <= 2 ? 'Over 1 cm: unlikely to pass; kidney stones of 1-2 cm are treated with lithotripsy or ureteroscopy.' : 'Over 2 cm: PCNL is first-line treatment for a kidney stone this size.',
+    'kidney/rcc': () => d <= 4 ? 'Size range of T1a (4 cm or less), if confined to the kidney.' : d <= 7 ? 'Size range of T1b (over 4 cm up to 7 cm), if confined.' : d <= 10 ? 'Size range of T2a (over 7 cm up to 10 cm), if confined.' : 'Size range of T2b (over 10 cm), if confined.',
+    'liver/hcc': () => d <= 2 ? 'Single tumour of 2 cm or less: BCLC very early stage (0), if liver function is preserved.' : d <= 5 ? 'Single tumour of 5 cm or less: within the Milan criteria for transplant.' : 'Single tumour over 5 cm: outside the Milan criteria.',
     'liver/mets': () => `${count} lesion${count === 1 ? '' : 's'} visible.`,
-    'liver/gallstones': () => d >= 3 ? 'Stones of 3 cm or more are linked to a higher gallbladder cancer risk.' : 'Size alone does not decide surgery; symptoms do.',
+    'liver/gallstones': () => d >= 3 ? 'At 3 cm or more, gallbladder cancer risk is roughly 10 times that with stones under 1 cm.' : 'Under 3 cm: size alone does not decide surgery; symptoms do.',
     'lungs/adeno': () => `Size range of ${lung} (TNM 8), before nodes and spread are considered.`,
     'lungs/central': () => 'Small cell lung cancer is staged as limited or extensive, not mainly by size.',
     'lungs/mets': () => `${count} nodule${count === 1 ? '' : 's'} visible.`,
-    'pancreas/head': () => d <= 2 ? 'Size range of T1 (2 cm or less).' : d <= 4 ? 'Size range of T2 (over 2-4 cm).' : 'Size range of T3 (over 4 cm).',
-    'pancreas/tail': () => d < 2 ? 'Non-functional and under 2 cm: may be watched.' : 'Over 2 cm: surgery is usually advised.',
+    'pancreas/head': () => d <= 2 ? 'Size range of T1 (2 cm or less).' : d <= 4 ? 'Size range of T2 (over 2 cm up to 4 cm).' : 'Size range of T3 (over 4 cm).',
+    'pancreas/tail': () => d <= 2 ? 'Non-functioning and 2 cm or smaller: guidelines allow surveillance in selected patients.' : 'Over 2 cm: resection is generally recommended.',
   };
   const f = rules[`${organ}/${cond}`];
   return f ? f() : '';
 }
+
+// Where the size thresholds come from
+export const SIZE_SOURCES = {
+  'brain/pituitary': ['StatPearls: Pituitary adenoma', 'https://www.ncbi.nlm.nih.gov/books/NBK554451/'],
+  'kidney/stones': ['AUA surgical guideline; passage-rate meta-analysis', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4707902'],
+  'kidney/rcc': ['AJCC 8th edition (PathologyOutlines)', 'https://pathologyoutlines.com/topic/kidneytumormalignantstaging.html'],
+  'liver/hcc': ['Milan criteria and BCLC 2022', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC10565545'],
+  'liver/gallstones': ['Best evidence topic: large gallstones', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7777178'],
+  'lungs/adeno': ['IASLC 8th edition T categories', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6178296'],
+  'pancreas/head': ['AJCC 8th edition (American Cancer Society)', 'https://www.cancer.org/cancer/types/pancreatic-cancer/detection-diagnosis-staging/staging.html'],
+  'pancreas/tail': ['Small non-functioning PNENs: guidelines review', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9821009'],
+};
+
+// One published, de-identified case report per condition (summarised; read the original for details)
+export const CASES = {
+  'brain/glioma': {
+    points: ['77-year-old man with about 3 months of confusion, word-finding difficulty, slurred speech, memory lapses and irritability.',
+      'MRI: 2.5 x 2.4 x 2.7 cm cystic, ring-enhancing mass with central necrosis in the left temporal lobe, with about 6 mm midline shift.',
+      'Gross total resection: glioblastoma, IDH-wildtype. Radiotherapy to 60 Gy; temozolomide stopped after 2 weeks because of low platelets.',
+      'Rapid cognitive decline; he died about 4 months after diagnosis. Autopsy also showed Lewy body disease.'],
+    teach: 'A left temporal tumour shows up as language and memory problems. Older patients often tolerate the Stupp protocol poorly.',
+    cite: 'Wong ET et al. Lewy body disease as a potential negative outcome modifier of glioblastoma treatment: a case report. BMC Neurology 2023;23:257.',
+    url: 'https://doi.org/10.1186/s12883-023-03313-4' },
+  'brain/meningioma': {
+    points: ['35-year-old woman with loss of consciousness, urinary incontinence and 2 months of impulsiveness and irritability; right arm and leg weakness.',
+      'X-ray and CT: large calcified left frontal extra-axial mass with enlarged meningeal artery grooves. MRI: dural-based enhancing mass with a dural tail.',
+      'Craniotomy and total removal (347 g): psammomatous meningioma, WHO grade 1.',
+      'Symptoms gradually improved; no recurrence on MRI at 6 months.'],
+    teach: 'A frontal mass can present as a personality change. Slow growth lets meningiomas become very large before causing symptoms.',
+    cite: 'Khairy S, Orz Y. Giant meningioma in skull radiograph. BMJ Case Reports 2017:bcr2017220833.',
+    url: 'https://doi.org/10.1136/bcr-2017-220833' },
+  'brain/pituitary': {
+    points: ['28-year-old man with 2 years of headaches and blurred vision, behavioural change and weight gain; bitemporal field defect and low testosterone.',
+      'MRI: 76 mm pituitary mass (a giant adenoma). Prolactin 158,700 uU/mL (normal 58-254).',
+      'First operated on as a suspected craniopharyngioma; then cabergoline up to 5 mg/week after a poor response to bromocriptine; second operation for cyst regrowth.',
+      'At 10 years: prolactin down about 97% and vision recovered, but he needs hormone replacement and has ongoing seizures.'],
+    teach: 'Check prolactin before operating on a sellar mass: very high levels point to a prolactinoma, which is usually treated with medicine first.',
+    cite: 'Fernandes V, Santos MJ, Almeida R, Marques O. Ten-year follow-up of a giant prolactinoma. BMJ Case Reports 2015:bcr2015212221.',
+    url: 'https://doi.org/10.1136/bcr-2015-212221' },
+  'kidney/stones': {
+    points: ['45-year-old man with intermittent dull loin pain for several years; pus cells in the urine.',
+      'X-ray and ultrasound: 10 x 7.5 cm staghorn stone filling the right renal pelvis and upper and middle calyces, plus a 2.7 x 2.3 cm lower-calyx stone; hydronephrotic kidney.',
+      'Single-puncture percutaneous nephrolithotomy (3 hours), with a stent and nephrostomy tube.',
+      'Stones cleared; uneventful recovery and discharge within a few days.'],
+    teach: 'Staghorn stones can grow silently for years. Stones over 2 cm in the kidney are treated with PCNL first.',
+    cite: 'Gavande PM, Gavande HP. Extra-large renal calculi removal using single puncture percutaneous nephrolithotomy. Urology Annals 2019;11(2):214-216.',
+    url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6476204/' },
+  'kidney/rcc': {
+    points: ['57-year-old man with a cough; chest CT showed a lung nodule and, by chance, a right kidney mass.',
+      'MRI: 11.4 x 12.2 x 13 cm tumour with tumour thrombus up the IVC to the level of the liver (Mayo level III). Lung biopsy: clear cell RCC.',
+      'About 26 months of pembrolizumab plus axitinib shrank the kidney tumour to 6.2 x 4.5 cm and cleared the lung nodule.',
+      'Radical nephrectomy, adrenalectomy, partial hepatectomy and IVC resection: no viable cancer left (pathological complete response).'],
+    teach: 'RCC likes to grow into the renal vein and IVC. Venous extension makes it T3 whatever its size, and lung spread makes it stage IV.',
+    cite: 'Wong R et al. Pembrolizumab and axitinib induced pathological complete response in metastatic clear cell renal cell carcinoma with inferior vena cava thrombus: a case report. SAGE Open Medical Case Reports 2025;13.',
+    url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC11694286/' },
+  'liver/hcc': {
+    points: ['Man with hepatitis B-related cirrhosis. At age 60 a 9 cm HCC was found in the right lobe and segments 7/8 were resected (well-differentiated HCC).',
+      'One year later it recurred in the left lateral segment and was treated with radiofrequency ablation.',
+      'Nine years after the first diagnosis it recurred again as a rare variant (with osteoclast-like giant cells); after treatment there was no recurrence for 1.5 years.'],
+    teach: 'A single 9 cm tumour is outside the Milan criteria (one tumour up to 5 cm). HCC often recurs, so surveillance continues for life.',
+    cite: 'Tsukimoto M et al. Recurrent hepatocellular carcinoma with osteoclast-like giant cells: a case report. Journal of Medical Case Reports 2022;16:142.',
+    url: 'https://doi.org/10.1186/s13256-022-03355-1' },
+  'liver/mets': {
+    points: ['34-year-old woman with sigmoid colon adenocarcinoma and about 50 liver metastases, with no other spread.',
+      '12 cycles of chemotherapy with bevacizumab (FOLFIRINOX, then FOLFIRI); 28 lesions were still visible afterwards.',
+      'One operation: sigmoid colectomy, liver resection (segment VI and half of V), five wedge resections and radiofrequency ablation of 13 more lesions.',
+      'No recurrence on imaging 10 months after surgery.'],
+    teach: 'For colorectal liver metastases, the number of lesions alone no longer rules out surgery; leaving enough healthy liver is what matters.',
+    cite: 'Kykalos S, Vergadis C, Garoufalia Z, Sotiropoulos GC. Treatment of colon cancer with multiple liver metastases. Proceedings (Baylor University Medical Center) 2019;33(1).',
+    url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6988693/' },
+  'liver/gallstones': {
+    points: ['47-year-old man treated as an emergency for gallstone disease.',
+      'Laparoscopic cholecystectomy removed a 12 cm gallbladder holding a single stone of 8.7 x 4.2 x 3.4 cm (178 g).',
+      'The procedure was completed safely without converting to open surgery.'],
+    teach: 'Stones over about 3 cm carry a higher gallbladder cancer risk, and giant stones make laparoscopic surgery technically harder.',
+    cite: 'Alfehaid M. Laparoscopic cholecystectomy for a giant gallstone: a case report. Cureus 2022;14(11):e31546.',
+    url: 'https://doi.org/10.7759/cureus.31546' },
+  'lungs/adeno': {
+    points: ['45-year-old man who had never smoked, with metastatic lung adenocarcinoma.',
+      'Two sequencing panels found no targetable change, and the cancer progressed on chemo-immunotherapy.',
+      'Broader testing found a rare EGFR-RAD51 fusion; osimertinib gave a dramatic response that was still holding about a year later.'],
+    teach: 'In never-smokers, search hard for driver alterations: EGFR changes are found in over half of non-small cell lung cancers in this group.',
+    cite: 'Lai SY, Richardson NH, Tran M, Hanna NH, Shields MD. Adenocarcinoma harboring EGFR-RAD51 fusion treated with osimertinib: a case report. JTO Clinical and Research Reports 2024;5(4):100652.',
+    url: 'https://doi.org/10.1016/j.jtocrr.2024.100652' },
+  'lungs/central': {
+    points: ['54-year-old woman, 18 pack-year smoker, with 3 weeks of vertigo, headache, nausea and vomiting and a worsening cough.',
+      'Sodium 100 mEq/L (normal 135-145) with low osmolality: SIADH.',
+      'CT: right perihilar mass. Bronchoscopic biopsy: small cell carcinoma (TTF-1, CD56, synaptophysin positive; Ki-67 90%). PET: spread to lymph nodes and bone.',
+      'Sodium was raised slowly with hypertonic saline, fluid restriction and salt; it normalised only after etoposide-cisplatin chemotherapy began.'],
+    teach: 'Severe unexplained hyponatraemia in a smoker should prompt a search for small cell lung cancer. Correct sodium slowly to avoid osmotic demyelination.',
+    cite: 'Oliveira N, San Martin F, Amorim R. SIADH and lung small cell carcinoma: a clinical case. Cureus 2025.',
+    url: 'https://doi.org/10.7759/cureus.97425' },
+  'lungs/mets': {
+    points: ['62-year-old woman found unresponsive at home, in kidney failure with a high potassium.',
+      'Chest X-ray: many large, round lung nodules ("cannonball" metastases). CT: a large bladder mass.',
+      'Biopsy: high-grade transitional cell (urothelial) carcinoma.',
+      'She chose hospice and palliative care.'],
+    teach: 'Cannonball nodules mean blood-borne spread. Look for a primary in the kidney, bladder, bowel, testis or a sarcoma.',
+    cite: 'Ammannagari N, Polu V. "Cannon ball" pulmonary metastases. BMJ Case Reports 2013:bcr2012008158.',
+    url: 'https://doi.org/10.1136/bcr-2012-008158' },
+  'pancreas/head': {
+    points: ['65-year-old woman with 1 week of painless jaundice; raised bilirubin, alkaline phosphatase and GGT.',
+      'CT: low-enhancing mass in the pancreatic head; the body and tail were congenitally absent (dorsal pancreatic agenesis).',
+      'Pancreatoduodenectomy (Whipple), which here removed the whole pancreas.',
+      'Pathology: pT1 N0 ductal adenocarcinoma (2 cm or less) with clear margins; she then needed insulin for diabetes.'],
+    teach: 'Painless jaundice plus a head mass is the classic picture. Blocking the bile duct can reveal a head tumour while it is still small (T1).',
+    cite: 'Julianov AE, Saroglu AS. Pancreatic head cancer in a patient with complete agenesis of dorsal pancreas. Hepatobiliary Surgery and Nutrition 2019;8(3):327-328.',
+    url: 'https://doi.org/10.21037/hbsn.2019.03.22' },
+  'pancreas/tail': {
+    points: ['Patient with chronic alcoholic pancreatitis, operated on for a delayed traumatic rupture of the spleen.',
+      'A 1.5 cm non-functioning neuroendocrine tumour was found by chance in the pancreatic tail.',
+      'Distal splenopancreatectomy: well-differentiated tumour confined to the pancreas.'],
+    teach: 'Most pancreatic NETs are non-functioning and found incidentally. At 2 cm or less, guidelines allow watching selected patients; here surgery was already under way.',
+    cite: 'Surlin V et al. Incidental intraoperative discovery of a pancreatic neuroendocrine tumor associated with chronic pancreatitis. Diagnostic Pathology 2012;7:132.',
+    url: 'https://doi.org/10.1186/1746-1596-7-132' },
+};

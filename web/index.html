@@ -176,7 +176,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PARTS as MED_PARTS, CONDITIONS as MED_COND, sizeNote } from './medinfo.js';
+import { PARTS as MED_PARTS, CONDITIONS as MED_COND, sizeNote, SIZE_SOURCES, CASES } from './medinfo.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const $ = id => document.getElementById(id);
@@ -676,24 +676,66 @@ function updateMasses() {
     s.mesh.updateMatrixWorld(true);
     s.box.copy(s.geo.boundingBox).applyMatrix4(s.mesh.matrixWorld);
     s.mesh.visible = on && !S.sliced;
+    s.cal = on ? caliper(s) : null;
   });
   updateRuler();
 }
 
+// Exact measurements of a mass, in centimetres:
+//  d     = greatest dimension in any direction (what TNM staging uses), found with a caliper sweep
+//  axial = longest diameter in the axial (horizontal) plane (how CT/MRI reports and RECIST measure)
+//  vol   = enclosed volume of the mesh
+const DIRS = Array.from({ length: 160 }, (_, i) => { const y = 1 - 2 * (i + 0.5) / 160, r = Math.sqrt(1 - y * y), t = i * 2.399963; return V(Math.cos(t) * r, y, Math.sin(t) * r); });
+const AXIAL = Array.from({ length: 90 }, (_, i) => V(Math.cos(i * Math.PI / 90), 0, Math.sin(i * Math.PI / 90)));
+function unitVolume(g) {
+  if (g.userData.vol != null) return g.userData.vol;
+  const p = g.attributes.position, ix = g.index.array, a = V(), b = V(), c = V();
+  let v = 0;
+  for (let i = 0; i < ix.length; i += 3) {
+    a.fromBufferAttribute(p, ix[i]); b.fromBufferAttribute(p, ix[i + 1]); c.fromBufferAttribute(p, ix[i + 2]);
+    v += a.dot(b.clone().cross(c));
+  }
+  return (g.userData.vol = Math.abs(v) / 6);
+}
+function caliper(slot) {
+  const p = slot.geo.attributes.position, sc = slot.mesh.scale, o = slot.mesh.position, n = p.count;
+  const xs = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    xs[i * 3] = (p.getX(i) * sc.x + o.x) * CM; xs[i * 3 + 1] = (p.getY(i) * sc.y + o.y) * CM; xs[i * 3 + 2] = (p.getZ(i) * sc.z + o.z) * CM;
+  }
+  const sweep = dirs => {
+    let best = { w: -1 };
+    for (const d of dirs) {
+      let mn = Infinity, mx = -Infinity, a = 0, b = 0;
+      for (let i = 0; i < n; i++) {
+        const t = xs[i * 3] * d.x + xs[i * 3 + 1] * d.y + xs[i * 3 + 2] * d.z;
+        if (t < mn) { mn = t; a = i; } if (t > mx) { mx = t; b = i; }
+      }
+      if (mx - mn > best.w) best = { w: mx - mn, a, b };
+    }
+    return best;
+  };
+  const g = sweep(DIRS), ax = sweep(AXIAL);
+  // refine: the true greatest dimension is the largest distance between the two extreme points found
+  const P = i => V(xs[i * 3], xs[i * 3 + 1], xs[i * 3 + 2]);
+  const A = P(g.a), B = P(g.b);
+  return { d: Math.max(g.w, A.distanceTo(B)), axial: ax.w, vol: unitVolume(slot.geo) * sc.x * sc.y * sc.z * CM ** 3,
+           A: A.divideScalar(CM), B: B.divideScalar(CM) };
+}
+
 function measure() {
-  const on = slots.filter(s => s.on);
+  const on = slots.filter(s => s.on && s.cal);
   if (!on.length) return null;
   let best = null, union = new THREE.Box3();
   for (const s of on) {
-    const size = s.box.getSize(V()).multiplyScalar(CM);
-    const d = Math.max(size.x, size.y, size.z);
     union.union(s.box);
-    if (!best || d > best.d) best = { d, size, slot: s };
+    if (!best || s.cal.d > best.d) best = { ...s.cal, slot: s };
   }
   return { count: on.length, best, union };
 }
 
 const fmt = cm => cm < 1 ? `${(cm * 10).toFixed(0)} mm` : `${cm.toFixed(1)} cm`;
+const round1 = cm => Math.round(cm * 10) / 10;   // staging notes use the same rounded value that is shown
 
 // ------------------------------- diameter ruler ----------------------------------------
 const rulerLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(), V()]),
@@ -709,12 +751,10 @@ function updateRuler() {
   const show = S.ruler && !S.sliced && !!m;
   rulerLine.visible = rulerEnds.visible = rulerTag.visible = show;
   if (!show) return;
-  const b = m.best.slot.box, size = b.getSize(V()), c = b.getCenter(V());
-  const ax = size.x >= size.y && size.x >= size.z ? 'x' : size.y >= size.z ? 'y' : 'z';
-  const A = c.clone(), B = c.clone(); A[ax] = b.min[ax]; B[ax] = b.max[ax];
+  const { A, B } = m.best;                         // the two points that define the greatest dimension
   rulerLine.geometry.setFromPoints([A, B]); rulerEnds.geometry.setFromPoints([A, B]);
   drawTag(rulerTag, fmt(m.best.d), 'ruler');
-  rulerTag.position.copy(B).add(V(0, 0.06, 0));
+  rulerTag.position.copy(A.y > B.y ? A : B).add(V(0, 0.06, 0));
 }
 
 function makeTag(text) {
@@ -929,17 +969,13 @@ function readout() {
     $('readout').textContent = c && c.parts && !g ? 'No mass for this condition.' : 'Choose a condition to show a simulated mass.';
     return;
   }
-  const { d, size } = m.best;
+  const { d, axial, vol } = m.best;
   const stones = g.kind === 'stones', multi = g.kind !== 'tumour';
-  $('diaL').textContent = stones ? 'Largest stone (diameter)' : multi ? 'Largest mass (diameter)' : 'Tumour diameter (largest)';
+  $('diaL').textContent = stones ? 'Largest stone: greatest dimension' : multi ? 'Largest mass: greatest dimension' : 'Greatest dimension (used for staging)';
   $('dia').innerHTML = `${fmt(d)}${multi ? `<small>${m.count} ${stones ? (m.count === 1 ? 'stone' : 'stones') : (m.count === 1 ? 'mass' : 'masses')}</small>` : ''}`;
-  const dims = [size.x, size.y, size.z].sort((p, q) => q - p);
-  const vol = Math.PI / 6 * size.x * size.y * size.z;
-  let txt = `${dims.map(x => x.toFixed(1)).join(' × ')} cm`;
-  if (!stones) txt += `, volume about ${vol < 10 ? vol.toFixed(1) : vol.toFixed(0)} cm³`;
-  txt += '.';
-  const note = sizeNote(S.organ, S.cond, d, m.count);
-  if (note) txt += ` <i>${esc(note)}</i>`;
+  let txt = `Longest axial diameter ${fmt(axial)} (as measured on CT/MRI); volume ${vol < 10 ? vol.toFixed(1) : vol.toFixed(0)} cm³.`;
+  const note = sizeNote(S.organ, S.cond, round1(d), m.count), src = SIZE_SOURCES[`${S.organ}/${S.cond}`];
+  if (note) txt += `<br><i>${esc(note)}</i>${src ? ` <a href="${src[1]}" target="_blank" rel="noopener" title="${esc(src[0])}" style="font-size:12px">Source</a>` : ''}`;
   if (S.sliced && slices.length) {
     const hit = slices.filter(s => s.hasMass).map(s => s.label).sort((p, q) => p - q);
     const k = axisKey(), along = (m.union.max[k] - m.union.min[k]) * CM;
@@ -1035,13 +1071,19 @@ function notesHTML(e, extra = '') {
 }
 function massLine() {
   const m = measure(); if (!m) return '';
-  const note = sizeNote(S.organ, S.cond, m.best.d, m.count);
-  return `<p><b>Simulated size:</b> ${fmt(m.best.d)} across${m.count > 1 ? ` (largest of ${m.count})` : ''}.${note ? ' ' + esc(note) : ''}</p>`;
+  const note = sizeNote(S.organ, S.cond, round1(m.best.d), m.count), src = SIZE_SOURCES[`${S.organ}/${S.cond}`];
+  return `<p><b>Simulated size:</b> greatest dimension ${fmt(m.best.d)}, longest axial diameter ${fmt(m.best.axial)}${m.count > 1 ? ` (largest of ${m.count})` : ''}.` +
+    `${note ? ' ' + esc(note) : ''}${src ? ` <a href="${src[1]}" target="_blank" rel="noopener">Source: ${esc(src[0])}</a>` : ''}</p>`;
+}
+function caseHTML() {
+  const c = CASES[`${S.organ}/${S.cond}`]; if (!c) return '';
+  return `<h3>Case study: a real published patient</h3>${list(c.points)}<p style="margin:6px 0 4px"><b>Teaching point:</b> ${esc(c.teach)}</p>` +
+    `<p class="s" style="margin:0">${esc(c.cite)} <a href="${c.url}" target="_blank" rel="noopener">Read the case</a></p>`;
 }
 function select(name) {
   if (name === 'Mass') {
     const e = medCond(); if (!e) return;
-    $('info').innerHTML = notesHTML(e, massLine()) + '<p class="hint" style="margin-top:8px">The mass is simulated for teaching; its shape and size are not from a scan.</p>';
+    $('info').innerHTML = notesHTML(e, massLine()) + caseHTML() + '<p class="hint" style="margin-top:8px">The 3D mass is simulated for teaching; its shape and size are not from a scan.</p>';
     return;
   }
   const p = parts.get(name); if (!p) return;
@@ -1054,7 +1096,8 @@ function hoverHTML(name) {
     const e = medCond(), m = measure(); if (!e) return '';
     return `<h3>${esc(e.title)} <span style="font-weight:400;color:var(--muted)">(simulated)</span></h3>` +
       (m ? `<div class="m">${fmt(m.best.d)}${m.count > 1 ? ` · ${m.count} ${S.cond.includes('stone') ? 'stones' : 'masses'}` : ''}</div>` : '') +
-      list(e.key.slice(0, 3)) + '<div class="k">Click for full notes: pathology, staging, management.</div>';
+      list(e.key.slice(0, 3)) + (CASES[`${S.organ}/${S.cond}`] ? `<div class="k"><b>Case study:</b> ${esc(CASES[`${S.organ}/${S.cond}`].points[0])}</div>` : '') +
+      '<div class="k">Click for full notes, staging and the case study.</div>';
   }
   const e = medPart(name), p = parts.get(name);
   if (!e) return `<h3>${esc(p?.mesh.userData.label || name)}</h3>`;
