@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>NeuroLens remote</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#24304a">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root { --ink:#1d2433; --muted:#5d667a; --accent:#7a5cc9; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:#24304a; color:#fff; font-family:"Nunito","Segoe UI",system-ui,sans-serif; min-height:100%; }
+  button { font:inherit; border:0; border-radius:18px; font-weight:900; cursor:pointer; color:var(--ink); background:#fff; padding:14px; touch-action:manipulation; }
+  button:active { transform:scale(.97); }
+  button:disabled { opacity:.35; }
+  .wrap { max-width:520px; margin:0 auto; padding:14px 14px 28px; display:flex; flex-direction:column; gap:12px; }
+  .head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .head b { font-size:18px; }
+  .st { font-size:12.5px; font-weight:800; padding:4px 10px; border-radius:999px; background:rgba(255,255,255,.15); }
+  .st.ok { background:#2f9e5e; }
+  .card { background:#fff; color:var(--ink); border-radius:20px; padding:16px; }
+  .card .k { font-size:12.5px; font-weight:900; color:var(--accent); text-transform:uppercase; letter-spacing:.04em; }
+  .card h2 { margin:4px 0 6px; font-size:22px; }
+  .card p { margin:0; font-size:15px; line-height:1.45; color:var(--muted); }
+  .say { background:#fff8e6; border:2px dashed #f0c96a; }
+  .say p { color:var(--ink); font-size:16px; }
+  .big { display:grid; grid-template-columns:1fr 1.5fr; gap:10px; }
+  .big button { font-size:26px; padding:26px 10px; }
+  .big .nx { background:var(--accent); color:#fff; }
+  .row { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; }
+  .row button { font-size:20px; padding:12px 6px; background:rgba(255,255,255,.14); color:#fff; }
+  .row button small { display:block; font-size:11px; font-weight:700; opacity:.85; }
+  .quiz button.go { width:100%; font-size:19px; background:#f0c96a; }
+  .ans { font-size:17px; font-weight:800; color:#23774b; margin-top:6px; }
+  .lessons { display:grid; gap:8px; }
+  .lessons button { text-align:left; font-size:17px; }
+  .join { display:flex; gap:8px; } .join input { flex:1; font:inherit; font-size:26px; font-weight:900; letter-spacing:.2em; text-align:center; border-radius:16px; border:0; padding:12px; }
+  .hid { display:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head"><b>NeuroLens remote</b><span class="st" id="st">Not connected</span></div>
+
+  <div class="card" id="joinBox">
+    <h2>Enter the code</h2>
+    <p>Type the 4-digit code shown on the classroom screen.</p>
+    <div class="join" style="margin-top:10px"><input id="code" inputmode="numeric" maxlength="4" placeholder="0000"><button id="go" style="background:var(--accent);color:#fff">Join</button></div>
+  </div>
+
+  <div id="ctl" class="hid" style="display:flex;flex-direction:column;gap:12px">
+    <div class="card"><div class="k" id="where">Lesson</div><h2 id="title">Pick a lesson</h2><p id="text"></p></div>
+    <div class="card say" id="sayBox"><div class="k" style="color:#a6781a">Teacher's script (only on your phone if you hide it on the screen)</div><p id="say"></p></div>
+    <div class="card quiz hid" id="quizBox">
+      <div class="k">Class quiz</div><h2 id="qq"></h2><p id="qo"></p><div class="ans" id="qa"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+        <button id="qPrev">◀ Back</button><button id="qReveal" style="background:#2f9e5e;color:#fff">Show answer</button>
+        <button id="qNext" style="grid-column:1/-1">Next question ▶</button><button id="qEnd" style="grid-column:1/-1">End quiz</button>
+      </div>
+    </div>
+    <div class="big" id="navBox"><button id="prev">◀ Back</button><button id="next" class="nx">Next ▶</button></div>
+    <div class="row">
+      <button data-c="rotL">⟲<small>Turn</small></button><button data-c="rotR">⟳<small>Turn</small></button>
+      <button data-c="zoomIn">＋<small>Zoom</small></button><button data-c="zoomOut">－<small>Zoom</small></button>
+      <button data-c="replay">↻<small>Replay</small></button><button data-c="view">⌂<small>Reset view</small></button>
+      <button data-c="quiz" style="grid-column:span 2">?<small>Start quiz</small></button>
+    </div>
+    <div class="lessons" id="lessons"></div>
+    <button data-c="home" style="background:rgba(255,255,255,.14);color:#fff">All lessons</button>
+  </div>
+</div>
+<script type="module">
+import { join } from './classlink.js';
+const $ = id => document.getElementById(id);
+let link = null, state = null;
+const STAT = { connecting: 'Connecting…', connected: 'Connected ✓', nohost: 'Code not found: check the screen', offline: 'No internet', lost: 'Connection lost' };
+function connect(code) {
+  if (!/^\d{4}$/.test(code)) return;
+  location.hash = code; $('joinBox').classList.add('hid'); $('ctl').classList.remove('hid');
+  link = join(code, {
+    onState: s => { state = s; render(); },
+    onStatus: s => { $('st').textContent = STAT[s] || s; $('st').className = 'st' + (s === 'connected' ? ' ok' : ''); if (s === 'nohost') { $('joinBox').classList.remove('hid'); } },
+  });
+}
+function render() {
+  const s = state; if (!s) return;
+  const inLesson = s.lesson !== null && s.lesson !== undefined;
+  $('where').textContent = inLesson ? `${s.lessonTitle} · step ${s.step + 1} of ${s.steps}` : 'No lesson open';
+  $('title').textContent = inLesson ? s.title : 'Pick a lesson below';
+  $('text').textContent = inLesson ? s.text : '';
+  $('say').textContent = s.say || ''; $('sayBox').classList.toggle('hid', !inLesson || !!s.quiz);
+  $('quizBox').classList.toggle('hid', !s.quiz); $('navBox').classList.toggle('hid', !!s.quiz);
+  if (s.quiz) {
+    const q = s.quiz; $('qq').textContent = `${q.i + 1}/${q.n}. ${q.q}`;
+    $('qo').innerHTML = q.options.map((o, i) => `<b>${'ABCD'[i]}</b> ${o.replace(/</g, '&lt;')}`).join('<br>');
+    $('qa').textContent = `Answer: ${'ABCD'[q.answer]}. ${q.options[q.answer]}${q.revealed ? ' (shown on screen)' : ' (only on your phone)'}`;
+    $('qReveal').classList.toggle('hid', q.revealed); $('qNext').classList.toggle('hid', !q.revealed || q.i === q.n - 1); $('qPrev').disabled = q.i === 0;
+  }
+  $('prev').disabled = !inLesson || s.step === 0; $('next').disabled = !inLesson;
+  $('lessons').innerHTML = (s.lessons || []).map((t, i) => `<button data-l="${i}" ${i === s.lesson ? 'style="outline:3px solid #f0c96a"' : ''}>${i + 1}. ${t.replace(/</g, '&lt;')}</button>`).join('');
+}
+const send = (c, a) => { link && link.send(c, a); if (navigator.vibrate) navigator.vibrate(15); };
+$('next').onclick = () => send('next'); $('prev').onclick = () => send('prev');
+$('qReveal').onclick = () => send('reveal'); $('qNext').onclick = () => send('nextQ'); $('qPrev').onclick = () => send('prevQ'); $('qEnd').onclick = () => send('endQuiz');
+document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => send(b.dataset.c));
+$('lessons').onclick = e => { const b = e.target.closest('[data-l]'); if (b) send('lesson', +b.dataset.l); };
+$('go').onclick = () => connect($('code').value.trim());
+$('code').onkeydown = e => e.key === 'Enter' && $('go').click();
+const h = location.hash.slice(1); if (h) { $('code').value = h; connect(h); }
+window.Remote = { send, get state() { return state; } };
+</script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
+</body>
+</html>

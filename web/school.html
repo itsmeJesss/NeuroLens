@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeuroLens Classroom</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#24304a">
+<link rel="icon" href="icon-192.png">
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/build/three.module.min.js",
+  "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<style>
+  :root { --ink:#1d2433; --muted:#5d667a; --bg:#f4f1ec; --card:#fff; --accent:#7a5cc9; --line:#e4dfd6; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); font-family:"Nunito","Segoe UI",system-ui,sans-serif; }
+  button { font:inherit; cursor:pointer; border:0; border-radius:14px; padding:10px 16px; font-weight:800; background:#e9e5dd; color:var(--ink); }
+  button:hover { filter:brightness(.96); }
+  button.primary { background:var(--accent); color:#fff; }
+  button:disabled { opacity:.4; cursor:default; }
+  .top { display:flex; align-items:center; gap:10px; padding:10px 18px; background:#fff; border-bottom:1px solid var(--line); height:64px; }
+  .top h1 { font-size:21px; margin:0; font-weight:900; white-space:nowrap; }
+  .top h1 a { color:inherit; text-decoration:none; }
+  .top .lt { font-size:15px; color:var(--muted); font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .top .sp { flex:1; }
+  .top button { padding:8px 13px; font-size:14px; white-space:nowrap; flex:none; }
+  .top .lt { min-width:0; flex:1 1 auto; } .top .sp { flex:0 0 0; }
+  .pill { font-size:12.5px; font-weight:800; padding:4px 10px; border-radius:999px; background:#eef0f4; color:var(--muted); white-space:nowrap; }
+  .pill.ok { background:#e2f4ea; color:#23774b; }
+  /* ---------- lesson chooser */
+  #home { max-width:1180px; margin:0 auto; padding:28px 22px 40px; }
+  #home h2 { font-size:30px; margin:0 0 4px; font-weight:900; }
+  #home .lead { font-size:17px; color:var(--muted); margin:0 0 22px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(250px, 1fr)); gap:16px; }
+  .lesson { background:#fff; border-radius:20px; padding:20px; border:2px solid transparent; text-align:left; display:flex; flex-direction:column; gap:8px; box-shadow:0 2px 10px rgba(0,0,0,.05); }
+  .lesson:hover { border-color:var(--c); }
+  .lesson .ch { font-size:12.5px; font-weight:800; color:var(--c); text-transform:uppercase; letter-spacing:.03em; }
+  .lesson .t { font-size:22px; font-weight:900; }
+  .lesson .g { font-size:14.5px; color:var(--muted); font-weight:600; line-height:1.4; }
+  .lesson .n { font-size:13px; color:var(--muted); font-weight:700; margin-top:auto; }
+  .tools { margin-top:26px; display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:14px; }
+  .tool { background:#fff; border-radius:16px; padding:16px; font-size:14.5px; line-height:1.45; color:var(--muted); }
+  .tool .h { color:var(--ink); display:block; font-size:16px; font-weight:800; margin-bottom:4px; }
+  .tool b { color:var(--ink); }
+  .tool a { color:var(--accent); font-weight:800; }
+  kbd { background:#eef0f4; border-radius:6px; padding:1px 6px; font-size:12.5px; font-weight:800; color:var(--ink); }
+  /* ---------- lesson view */
+  #view { display:none; height:calc(100% - 64px); }
+  body.inlesson #home { display:none; } body.inlesson #view { display:grid; }
+  #view { grid-template-columns:1fr minmax(340px, 31%); }
+  #stage { position:relative; overflow:hidden; background:radial-gradient(ellipse at 50% 40%, #39404a 0%, #22272d 75%); }
+  #stage canvas { display:block; }
+  #labels { position:absolute; inset:0; pointer-events:none; }
+  .lbl { position:absolute; width:0; height:0; }
+  .lbl .pin { position:absolute; width:12px; height:12px; margin:-6px; border-radius:50%; background:#fff; box-shadow:0 0 0 3px rgba(0,0,0,.35); }
+  .lbl .ln { position:absolute; height:2.5px; background:rgba(255,255,255,.85); transform-origin:0 50%; }
+  .lbl .tx { position:absolute; transform:translate(-50%,-50%); background:#fff; color:var(--ink); font-weight:900; font-size:clamp(15px, 1.55vw, 26px);
+             padding:6px 14px; border-radius:999px; white-space:nowrap; box-shadow:0 6px 20px rgba(0,0,0,.35); border:3px solid var(--accent); }
+  #stage .hint { position:absolute; left:14px; bottom:12px; color:#cfd5dc; font-size:13px; font-weight:700; background:rgba(0,0,0,.35); padding:5px 10px; border-radius:999px; }
+  #stage .count { position:absolute; right:14px; top:12px; color:#fff; font-size:15px; font-weight:900; background:rgba(0,0,0,.4); padding:6px 12px; border-radius:999px; }
+  #loading { position:absolute; inset:0; display:grid; place-items:center; color:#fff; font-size:20px; font-weight:800; }
+  aside { background:#fff; border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+  .panel { padding:22px 24px; overflow:auto; flex:1; }
+  .step-n { font-size:14px; font-weight:900; color:var(--accent); text-transform:uppercase; letter-spacing:.04em; }
+  .step-t { font-size:clamp(26px, 2.6vw, 42px); font-weight:900; line-height:1.1; margin:6px 0 12px; }
+  .step-x { font-size:clamp(18px, 1.65vw, 27px); line-height:1.45; font-weight:600; margin:0; }
+  .script { margin-top:20px; background:#fff8e6; border:2px dashed #f0c96a; border-radius:16px; padding:14px 16px; font-size:15.5px; line-height:1.5; }
+  .script b { display:block; font-size:12.5px; text-transform:uppercase; letter-spacing:.04em; color:#a6781a; margin-bottom:4px; }
+  body.noscript .script { display:none; }
+  .dots { display:flex; gap:6px; flex-wrap:wrap; padding:0 24px 10px; }
+  .dots i { width:12px; height:12px; border-radius:50%; background:#ddd8cf; cursor:pointer; }
+  .dots i.on { background:var(--accent); transform:scale(1.25); }
+  .nav { display:grid; grid-template-columns:1fr 1.6fr; gap:10px; padding:14px 24px 20px; border-top:1px solid var(--line); }
+  .nav button { font-size:22px; padding:16px; border-radius:18px; }
+  .nav .quizgo { grid-column:1/-1; font-size:18px; padding:12px; background:#24304a; color:#fff; }
+  /* ---------- quiz */
+  #quiz { position:absolute; inset:0; display:none; flex-direction:column; padding:24px; gap:16px; background:rgba(20,24,30,.55); backdrop-filter:blur(2px); }
+  body.quizzing #quiz { display:flex; }
+  .qbox { background:#fff; border-radius:22px; padding:20px 26px; box-shadow:0 10px 40px rgba(0,0,0,.35); }
+  .qn { font-size:15px; font-weight:900; color:var(--accent); text-transform:uppercase; letter-spacing:.04em; }
+  .qq { font-size:clamp(24px, 2.6vw, 44px); font-weight:900; line-height:1.15; margin-top:4px; }
+  .opts { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .opt { display:flex; align-items:center; gap:14px; background:#fff; border-radius:20px; padding:16px 18px; font-size:clamp(18px, 1.9vw, 32px); font-weight:800; line-height:1.2; box-shadow:0 6px 24px rgba(0,0,0,.25); border:5px solid transparent; transition:opacity .3s, transform .3s; }
+  .opt .L { flex:none; width:1.9em; height:1.9em; border-radius:14px; display:grid; place-items:center; color:#fff; font-weight:900; }
+  .opt:nth-child(1) .L { background:#d9453b; } .opt:nth-child(2) .L { background:#2f7fd8; } .opt:nth-child(3) .L { background:#e0a020; } .opt:nth-child(4) .L { background:#2f9e5e; }
+  body.revealed .opt.no { opacity:.35; transform:scale(.97); }
+  body.revealed .opt.yes { border-color:#2f9e5e; transform:scale(1.02); }
+  .qbar { display:flex; gap:10px; margin-top:auto; align-items:center; }
+  .qbar button { font-size:18px; padding:13px 20px; }
+  .qbar .sp { flex:1; }
+  .qmsg { color:#fff; font-weight:800; font-size:16px; }
+  body.revealed #quiz { background:rgba(20,24,30,.15); backdrop-filter:none; }
+  body.revealed #quiz .opts { opacity:.92; }
+  /* ---------- remote pairing */
+  dialog { border:0; border-radius:22px; padding:24px; max-width:460px; width:92%; box-shadow:0 20px 60px rgba(0,0,0,.4); }
+  dialog::backdrop { background:rgba(0,0,0,.45); }
+  dialog h3 { margin:0 0 6px; font-size:22px; }
+  dialog p { color:var(--muted); line-height:1.45; margin:6px 0; }
+  #qr { display:grid; place-items:center; margin:12px 0; }
+  #qr svg { width:240px; height:240px; }
+  .code { text-align:center; font-size:34px; font-weight:900; letter-spacing:.18em; }
+  .small { font-size:13px; }
+  @media (max-width: 860px) { #view { grid-template-columns:1fr; grid-template-rows:55% 45%; } aside { border-left:0; border-top:1px solid var(--line); } .opts { grid-template-columns:1fr; } .top .lt { display:none; } }
+  @media print { .top, #view { display:none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1><a href="index.html" title="NeuroLens home">NeuroLens</a> · Classroom</h1>
+  <span class="lt" id="lessonTitle"></span>
+  <span class="sp"></span>
+  <span class="pill" id="offline" title="Works without internet once saved">Saving for offline…</span>
+  <button id="bLessons" hidden>All lessons</button>
+  <button id="bScript" hidden title="Hide the teacher's script from the class (S)">Hide script</button>
+  <button id="bRemote" title="Control this screen from your phone">Phone remote</button>
+  <button id="bFull" title="Full screen (F)">Full screen</button>
+</header>
+
+<section id="home">
+  <h2>Classroom lessons</h2>
+  <p class="lead">Ready-made lessons that follow the Class 10 Science textbook. Pick one, put it on the projector and press <b>Next</b>.</p>
+  <div class="grid" id="lessons"></div>
+  <div class="tools">
+    <div class="tool"><span class="h">Quiz without phones</span>Every lesson ends with a quiz on the big screen. Students hold up a letter card or raise a hand.
+      <a href="cards.html" target="_blank">Print A/B/C/D answer cards</a></div>
+    <div class="tool"><span class="h">Teacher's notes</span>Each step has a short script for the teacher. Print them all to read before class.
+      <a href="#" id="printNotes">Print teacher's notes</a></div>
+    <div class="tool"><span class="h">Phone as a remote</span>Tap <b>Phone remote</b>, scan the code with your phone and walk around the class. Both devices need internet to pair.</div>
+    <div class="tool"><span class="h">No internet in class?</span>Open this page once with internet. After that it works offline on this computer. On an old computer, turn on
+      <label style="font-weight:800;color:var(--ink)"><input type="checkbox" id="lite"> light mode</label>.</div>
+    <div class="tool"><span class="h">Keyboard and clicker</span><kbd>→</kbd> or <kbd>Space</kbd> next, <kbd>←</kbd> back, <kbd>Q</kbd> quiz, <kbd>A</kbd> show answer, <kbd>R</kbd> replay, <kbd>F</kbd> full screen. Presentation clickers work too.</div>
+    <div class="tool"><span class="h">Explore any organ</span>Open the <a href="explore.html?school=1">organ explorer in School mode</a>: 42 healthy organs, no diseases, big labels.</div>
+  </div>
+</section>
+
+<section id="view">
+  <div id="stage">
+    <div id="labels"></div>
+    <div id="loading">Loading…</div>
+    <div class="count" id="count"></div>
+    <div class="hint">Drag to turn · scroll to zoom</div>
+    <div id="quiz">
+      <div class="qbox"><div class="qn" id="qn"></div><div class="qq" id="qq"></div></div>
+      <div class="opts" id="opts"></div>
+      <div class="qbar">
+        <span class="qmsg" id="qmsg">Students: hold up your card or raise your hand.</span><span class="sp"></span>
+        <button id="qPrev">◀ Back</button>
+        <button id="qReveal" class="primary">Show answer</button>
+        <button id="qNext">Next question ▶</button>
+        <button id="qEnd">End quiz</button>
+      </div>
+    </div>
+  </div>
+  <aside>
+    <div class="panel">
+      <div class="step-n" id="stepN"></div>
+      <div class="step-t" id="stepT"></div>
+      <p class="step-x" id="stepX"></p>
+      <div class="script"><b>Teacher's script</b><span id="stepS"></span></div>
+    </div>
+    <div class="dots" id="dots"></div>
+    <div class="nav">
+      <button id="bPrev">◀ Back</button>
+      <button id="bNext" class="primary">Next ▶</button>
+      <button id="bQuiz" class="quizgo">Start the class quiz</button>
+    </div>
+  </aside>
+</section>
+
+<dialog id="dRemote">
+  <h3>Use your phone as a remote</h3>
+  <p>Scan this code with your phone's camera. Your phone shows Next and Back buttons and the teacher's script.</p>
+  <div id="qr"></div>
+  <div class="code" id="code">····</div>
+  <p class="small" style="text-align:center">Or open <b id="rurl"></b> and type the code.</p>
+  <p class="small" style="text-align:center"><span class="pill" id="rstat">Starting…</span></p>
+  <p class="small">Both the phone and this computer need internet to pair. Nothing about your class is stored.</p>
+  <div style="display:flex;justify-content:flex-end"><button id="dClose" class="primary">Done</button></div>
+</dialog>
+
+<script type="module" src="school.js"></script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
+</body>
+</html>

@@ -4,3 +4,7 @@
   Content-Type: text/javascript
 /model/*.onnx
   Content-Type: application/octet-stream
+/sw.js
+  Cache-Control: no-cache
+/*.webmanifest
+  Content-Type: application/manifest+json

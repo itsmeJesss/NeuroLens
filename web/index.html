@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="manifest" href="manifest.webmanifest">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NeuroLens: peek inside the body</title>
 <meta name="claude:search" content="Friendly home page of NeuroLens, a free learning site about the human body. Five colourful organ cards (brain, kidney, liver, lungs, pancreas) open a 3D explorer where you grow a pretend tumour or kidney stone, measure it, slice the organ open and read simple study notes and real patient stories. Like an interactive anatomy lab for students and curious learners.">
@@ -31,7 +32,7 @@
 </style>
 <header class="top">
   <a class="logo" href="index.html"><span class="dot"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="#fff" stroke-width="2"/><circle cx="8" cy="8" r="2" fill="#ffd84a"/></svg></span><span>Neuro<b>Lens</b></span></a>
-  <nav><a href="scan.html">Scan Lab</a><a href="#how">How it works</a><a href="https://github.com/itsmeJesss/NeuroLens">GitHub</a></nav>
+  <nav><a href="school.html">Classroom</a><a href="scan.html">Scan Lab</a><a href="#how">How it works</a><a href="https://github.com/itsmeJesss/NeuroLens">GitHub</a></nav>
 </header>
 <section class="hero">
   <h1>Peek inside the body, <span>one slice at a time.</span></h1>
@@ -83,6 +84,7 @@
 
 <style>
   .lab { max-width:1180px; margin:34px auto 0; padding:0 20px; }
+  .lab.classroom { margin-top:16px; }
   .lab a { display:grid; grid-template-columns:auto 1fr auto; gap:18px; align-items:center; background:#1f242b; color:#eef2f8; border-radius:22px; padding:18px 22px; text-decoration:none;
            border:2px solid #1f242b; transition:transform .18s ease, box-shadow .18s ease; }
   .lab a:hover, .lab a:focus-visible { transform:translateY(-4px); box-shadow:0 14px 30px rgba(36,48,74,.22); outline:none; }
@@ -103,6 +105,20 @@
     </svg>
     <div><h2>Scan Lab <span>new</span></h2><p>Open a real MRI or CT scan, or a photo of one, and watch it rebuilt slice by slice in 3D. For brain MRI, a learning model trained on about 7,000 images guesses the tumour type and shows where it looked.</p></div>
     <span class="go2">Try it →</span>
+  </a>
+</section>
+
+<section class="lab classroom">
+  <a href="school.html">
+    <svg viewBox="0 0 92 92" aria-hidden="true">
+      <rect x="4" y="4" width="84" height="84" rx="18" fill="#2b323c"/>
+      <rect x="14" y="18" width="64" height="40" rx="5" fill="#eef2f8"/><rect x="14" y="18" width="64" height="40" rx="5" fill="none" stroke="#8b95a6" stroke-width="2"/>
+      <ellipse cx="46" cy="38" rx="15" ry="12" fill="#e8aaa0"/><path d="M46 27v22" stroke="#2b323c" stroke-width="1.6"/>
+      <path d="M40 58l-6 14M52 58l6 14" stroke="#8b95a6" stroke-width="3" stroke-linecap="round"/>
+      <g><circle cx="22" cy="80" r="4" fill="#d9453b"/><circle cx="36" cy="80" r="4" fill="#2f7fd8"/><circle cx="56" cy="80" r="4" fill="#e0a020"/><circle cx="70" cy="80" r="4" fill="#2f9e5e"/></g>
+    </svg>
+    <div><h2>Classroom <span>for teachers</span></h2><p>Ready-made Class 10 lessons for the projector: the brain, reflex action, the journey of food and the heart. Animated, with a teacher's script, a whole-class quiz that needs no phones, a phone remote, and it works offline.</p></div>
+    <span class="go2">Open →</span>
   </a>
 </section>
 
@@ -233,5 +249,6 @@ document.getElementById('find').addEventListener('input', e => {
   document.getElementById('empty').style.display = any ? 'none' : 'block';
 });
 </script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
 </body>
 </html>

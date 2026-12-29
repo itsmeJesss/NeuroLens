@@ -205,10 +205,37 @@ thymoma, phaeochromocytoma, giant cell tumour of bone) or **Not a tumour** (ston
 | pituitary | PituitaryRegion, Brainstem | Sellar region at the skull base, close to the brainstem |
 | notumor | none | — |
 
+## Classroom mode (for school teachers)
+
+`web/school.html` turns NeuroLens into a projector-ready teaching tool for government and public schools.
+
+* **Four ready-made lessons** that follow the NCERT Class 10 Science textbook: *The human brain* (forebrain, midbrain,
+  hindbrain, spinal cord, pituitary) and *Reflex action* (Control and Coordination), *Journey of food* (Life Processes: nutrition)
+  and *The heart and double circulation* (Life Processes: transportation). Each lesson is 8 to 10 steps with **Next / Back**,
+  big text for the class, and a **teacher's script** for every step (the script can be hidden from the projector).
+  All wording lives in `web/lessons.js`, so teachers can edit it without touching the 3D code.
+* **Animated processes**, not just parts (`web/school-scenes.js`): a signal running along the reflex arc and the hand pulling
+  away; food moving down the canal with peristalsis, churning in the stomach, absorption into the blood and water taken back;
+  blood flowing through the four chambers, lungs and body, changing from oxygen-poor to oxygen-rich, with beating chambers and valves.
+  The brain lesson uses the real-anatomy brain, with the brainstem split into midbrain, pons and medulla.
+* **Whole-class quiz with no student devices**: 5 questions per lesson on the big screen. Students hold up A/B/C/D cards
+  (`web/cards.html` prints them, colour-matched to the screen) or raise hands. The 3D model stays neutral until the teacher shows the answer.
+* **Phone as a remote** (`web/remote.html`, `web/classlink.js`): the screen shows a QR code and a 4-digit code. The teacher's phone gets
+  Next/Back, turn and zoom, quiz controls, lesson picker, the teacher's script and the quiz answers. It pairs over WebRTC with PeerJS
+  (both devices need internet to pair; nothing is stored). Two windows on the same computer also work, through BroadcastChannel.
+  Presentation clickers and the keyboard work too (→ / Space next, ← back, Q quiz, A answer, R replay, F full screen, S hide script).
+* **Works offline**: a service worker (`web/sw.js`) saves the site on the first visit, so it opens without internet afterwards.
+  three.js, PeerJS and the QR library are bundled in `web/vendor/` instead of loading from a CDN. Older computers can use
+  **light mode**, which loads `web/brain-lite.glb` (about 170k instead of 590k triangles). Change `VERSION` in `sw.js` when you release changes.
+* **School mode** in the organ explorer (`explore.html?school=1`, or the School mode button): hides every disease, tumour,
+  staging and case-study panel, filters disease words out of the part notes, and uses bigger labels. It is remembered on that computer.
+* **Teacher's notes**: one click prints every step's script and every quiz with answers.
+* No logins and no data about students.
+
 ## Credits
 Dataset: Masoud Nickparvar, *Brain Tumor MRI Dataset* (Kaggle), compiled from figshare, SARTAJ and Br35H.
 Check the dataset page for its licence before publishing results or sample images.
-Libraries: three.js (MIT), onnxruntime-web (MIT, Microsoft), dicomParser (MIT, Chris Hafey / Cornerstone).
+Libraries: three.js (MIT), onnxruntime-web (MIT, Microsoft), dicomParser (MIT, Chris Hafey / Cornerstone), PeerJS (MIT), qrcode-generator (MIT, Kazuhiko Arase), glTF-Transform and meshoptimizer (MIT, used to make the light brain).
 
 Brain anatomy data:
 * FreeSurfer *fsaverage5* surfaces (Fischl et al.), as bundled with nilearn.

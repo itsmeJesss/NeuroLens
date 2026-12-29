@@ -2,14 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="manifest" href="manifest.webmanifest">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scan Lab · NeuroLens</title>
 <meta name="claude:search" content="NeuroLens Scan Lab: open an MRI or CT scan (DICOM folder, NIfTI file, a stack of images, a single photo or a link) and watch it rebuilt slice by slice into axial, coronal and sagittal views and a 3D volume. A learning detector trained on the Kaggle brain tumour MRI dataset guesses glioma, meningioma, pituitary tumour or no tumour and shows a heat map of where it looked. Runs in the browser; for learning only, not diagnosis.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&display=swap" rel="stylesheet">
 <script type="importmap">
-{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+{ "imports": { "three": "./vendor/three/build/three.module.min.js",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
 </script>
 <script src="vendor/dicomParser.min.js"></script>
 <style>
@@ -1300,5 +1301,6 @@ setLevel(LEVEL);
 checkDetector();
 window.ScanLab = { openFiles, openURL, showVolume, practiceHead, get volume() { return V; }, get result() { return lastResult; }, get det() { return DET; }, cur, drawAll };
 </script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
 </body>
 </html>

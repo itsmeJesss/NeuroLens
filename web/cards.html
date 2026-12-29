@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeuroLens answer cards (A B C D)</title>
+<style>
+  @page { size: A4 portrait; margin: 8mm; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Nunito","Segoe UI",system-ui,sans-serif; color:#1d2433; background:#f4f1ec; }
+  .help { max-width:760px; margin:20px auto; background:#fff; border-radius:18px; padding:18px 22px; line-height:1.5; }
+  .help h1 { margin:0 0 6px; font-size:24px; }
+  .help button { font:inherit; font-weight:800; border:0; border-radius:12px; padding:10px 18px; background:#24304a; color:#fff; cursor:pointer; }
+  .sheet { width:194mm; height:281mm; margin:0 auto 10mm; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; gap:0; background:#fff; border:1px dashed #999; }
+  .card { display:flex; flex-direction:column; align-items:center; justify-content:center; border:1px dashed #999; color:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .card b { font-size:78mm; line-height:1; font-weight:900; }
+  .card span { font-size:5mm; font-weight:800; opacity:.9; margin-top:2mm; }
+  .A { background:#d9453b; } .B { background:#2f7fd8; } .C { background:#e0a020; } .D { background:#2f9e5e; }
+  @media print { body { background:#fff; } .help { display:none; } .sheet { margin:0; border:0; page-break-after:always; } }
+</style>
+</head>
+<body>
+<div class="help">
+  <h1>Answer cards for the class quiz</h1>
+  <p>Print one sheet per student (or one per group). Cut along the dashed lines to make four cards: A, B, C and D.
+  When a quiz question is on the screen, students hold up the card for their answer, so you can see the whole class's answers at a glance.
+  The colours match the answer boxes on the screen, which helps students who are still learning the letters. Black-and-white printing works too.</p>
+  <p><label>Sheets to print: <input type="number" id="n" value="1" min="1" max="60" style="width:70px;font:inherit"></label> &nbsp; <button onclick="print()">Print</button></p>
+</div>
+<div id="sheets"></div>
+<script>
+  const draw = () => { const n = Math.max(1, Math.min(60, +document.getElementById('n').value || 1));
+    document.getElementById('sheets').innerHTML = Array.from({ length: n }, () => '<div class="sheet">' +
+      ['A', 'B', 'C', 'D'].map(l => `<div class="card ${l}"><b>${l}</b><span>NeuroLens class quiz</span></div>`).join('') + '</div>').join(''); };
+  document.getElementById('n').oninput = draw; draw();
+</script>
+</body>
+</html>
