@@ -59,6 +59,11 @@ blender --background --python ../../blender/neurolens_blender.py -- --real /tmp/
   cerebellar arbor vitae, corpus callosum, thalamus, basal ganglia, hippocampus and amygdala, ventricles.
 * glTF extras add `layer`, `cap_color`, `no_cap` and `cap_only` so the slicer knows how to colour each cut face.
 
+Materials aim for the look of a fresh specimen: light that soaks into the tissue and comes back reddish
+(subsurface scattering in Blender, a shader stand-in on the web), a thin wet clear coat, blotchy colour,
+and a fine web of capillaries over the brain's surface. Cut faces show grey and white matter with tiny
+dots where small vessels were cut across.
+
 The other organs are drawn in the browser. They now carry a fine wet-tissue surface texture, grainy cut faces,
 and, where vessels show on the outside (heart, stomach, bowel, bladder, uterus, eye and others), a branching
 network of small arteries and veins grown over the surface from where the blood supply enters.

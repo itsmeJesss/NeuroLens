@@ -357,6 +357,52 @@ def add_metadata(objs):
 def bsdf_of(mat):
     return next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
 
+def fresh_tissue(nt, b, col, strength=1.0):
+    """Make a part look like fresh tissue: fine red capillaries and blotchy colour painted on top of the
+    vertex colour, and a slightly bumpy surface. All procedural, so no image files are needed."""
+    N = nt.nodes
+    def node(kind, key):
+        n = N.get(key) or N.new(kind); n.name = key; return n
+    tc = node("ShaderNodeTexCoord", "NL_TC")
+    def ridge(key, scale, detail, distortion, width):
+        nz = node("ShaderNodeTexNoise", key); nz.inputs["Scale"].default_value = scale
+        nz.inputs["Detail"].default_value = detail; nz.inputs["Distortion"].default_value = distortion
+        nt.links.new(tc.outputs["Object"], nz.inputs["Vector"])
+        sub = node("ShaderNodeMath", key + "_s"); sub.operation = 'SUBTRACT'; sub.inputs[1].default_value = 0.5
+        ab = node("ShaderNodeMath", key + "_a"); ab.operation = 'ABSOLUTE'
+        rp = node("ShaderNodeMapRange", key + "_r")
+        rp.inputs["From Min"].default_value = 0.0; rp.inputs["From Max"].default_value = width
+        rp.inputs["To Min"].default_value = 1.0; rp.inputs["To Max"].default_value = 0.0
+        nt.links.new(nz.outputs["Fac"], sub.inputs[0]); nt.links.new(sub.outputs[0], ab.inputs[0]); nt.links.new(ab.outputs[0], rp.inputs["Value"])
+        return rp.outputs["Result"]
+    big = ridge("NL_V1", 7.0, 3.0, 1.0, 0.013)          # larger surface vessels
+    fine = ridge("NL_V2", 30.0, 4.0, 1.3, 0.016)        # capillary web
+    mx = node("ShaderNodeMath", "NL_Vmax"); mx.operation = 'MAXIMUM'
+    sc = node("ShaderNodeMath", "NL_Vfine"); sc.operation = 'MULTIPLY'; sc.inputs[1].default_value = 0.55
+    nt.links.new(fine, sc.inputs[0]); nt.links.new(big, mx.inputs[0]); nt.links.new(sc.outputs[0], mx.inputs[1])
+    st = node("ShaderNodeMath", "NL_Vstr"); st.operation = 'MULTIPLY'; st.inputs[1].default_value = 0.62 * strength
+    nt.links.new(mx.outputs[0], st.inputs[0])
+    # blotchy colour (fresh tissue is never one even colour)
+    bl = node("ShaderNodeTexNoise", "NL_Blot"); bl.inputs["Scale"].default_value = 3.0; bl.inputs["Detail"].default_value = 2.0
+    nt.links.new(tc.outputs["Object"], bl.inputs["Vector"])
+    br = node("ShaderNodeValToRGB", "NL_BlotR")
+    br.color_ramp.elements[0].position = 0.35; br.color_ramp.elements[0].color = (0.92, 0.94, 0.98, 1)
+    br.color_ramp.elements[1].position = 0.65; br.color_ramp.elements[1].color = (1.08, 0.96, 0.93, 1)
+    nt.links.new(bl.outputs["Fac"], br.inputs["Fac"])
+    m1 = node("ShaderNodeMix", "NL_Mix1"); m1.data_type = 'RGBA'; m1.blend_type = 'MULTIPLY'; m1.inputs["Factor"].default_value = 1.0
+    nt.links.new(col.outputs["Color"], m1.inputs["A"]); nt.links.new(br.outputs["Color"], m1.inputs["B"])
+    m2 = node("ShaderNodeMix", "NL_Mix2"); m2.data_type = 'RGBA'; m2.blend_type = 'MIX'
+    m2.inputs["B"].default_value = (0.36, 0.035, 0.04, 1)
+    nt.links.new(st.outputs[0], m2.inputs["Factor"]); nt.links.new(m1.outputs["Result"], m2.inputs["A"])
+    nt.links.new(m2.outputs["Result"], b.inputs["Base Color"])
+    # fine surface grain + raised vessels
+    gn = node("ShaderNodeTexNoise", "NL_Grain"); gn.inputs["Scale"].default_value = 60.0; gn.inputs["Detail"].default_value = 4.0
+    nt.links.new(tc.outputs["Object"], gn.inputs["Vector"])
+    ad = node("ShaderNodeMath", "NL_BumpH"); ad.operation = 'MULTIPLY_ADD'; ad.inputs[1].default_value = 0.6
+    nt.links.new(st.outputs[0], ad.inputs[0]); nt.links.new(gn.outputs["Fac"], ad.inputs[2])
+    bp = node("ShaderNodeBump", "NL_Bump"); bp.inputs["Strength"].default_value = 0.12; bp.inputs["Distance"].default_value = 0.004
+    nt.links.new(ad.outputs[0], bp.inputs["Height"]); nt.links.new(bp.outputs["Normal"], b.inputs["Normal"])
+
 def make_materials(objs):
     for name, ob in objs.items():
         mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
@@ -371,8 +417,14 @@ def make_materials(objs):
             ca.name = "NL_Col"; ca.layer_name = "Col"
             nt.links.new(ca.outputs["Color"], b.inputs["Base Color"])
             b.inputs["Roughness"].default_value = 0.42
-            for k, val in (("Coat Weight", 0.25), ("Coat Roughness", 0.35), ("Subsurface Weight", 0.08)):
+            vessel = name in ("Arteries", "Veins")
+            for k, val in (("Coat Weight", 0.75), ("Coat Roughness", 0.12),          # wet film on fresh tissue
+                           ("Subsurface Weight", 0.15 if vessel else 0.45),         # light soaks in and glows red
+                           ("Subsurface Scale", 0.018),                             # about 2 mm (1 unit = 12 cm)
+                           ("Subsurface Radius", (1.0, 0.32, 0.2)),
+                           ("Subsurface Anisotropy", 0.3)):
                 if k in b.inputs: b.inputs[k].default_value = val
+            if not vessel: fresh_tissue(nt, b, ca, strength=1.0 if name in LOBES or name in ("Cerebellum", "Brainstem") else 0.4)
         b.inputs["Emission Color"].default_value = (*GLOW_COLOR, 1)
         b.inputs["Emission Strength"].default_value = 0.0
         b.inputs["Alpha"].default_value = 1.0

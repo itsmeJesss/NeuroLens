@@ -216,6 +216,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { PARTS as MED_PARTS, CONDITIONS as MED_COND, sizeNote, SIZE_SOURCES, CASES, GROWTH, REFERENCES, SIMPLE_PARTS, SIMPLE_CONDITIONS } from './medinfo.js?v=6';
 import { ATLAS, EXTRA, GROUPS, LINKS, BEHAVIOUR, BEHAV_EXISTING } from './atlas.js?v=1';
 
@@ -657,9 +658,14 @@ scene.background = new THREE.Color(0x2b3035);          // darker stage so white 
 const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 80);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true; controls.minDistance = 0.5; controls.maxDistance = 14;
-scene.add(new THREE.HemisphereLight(0xffffff, 0x5a5f66, 1.7));
-const key = new THREE.DirectionalLight(0xffffff, 1.7); key.position.set(2.5, 2.5, 3); scene.add(key);
-const rim = new THREE.DirectionalLight(0xffffff, 0.9); rim.position.set(-2.5, 1.5, -2); scene.add(rim);
+// Soft studio lighting: a blurred room reflected in the wet surfaces, a warm key light and a cool rim,
+// with filmic tone mapping so highlights roll off like a photograph.
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.45;
+scene.add(new THREE.HemisphereLight(0xfff4ee, 0x4a4f56, 0.8));
+const key = new THREE.DirectionalLight(0xfff1e6, 2.3); key.position.set(2.5, 3, 3); scene.add(key);
+const rim = new THREE.DirectionalLight(0xdfe9ff, 1.4); rim.position.set(-2.5, 1.5, -2.5); scene.add(rim);
 
 function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
@@ -685,24 +691,60 @@ float nlNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 
   return mix(mix(mix(nlHash(i), nlHash(i + vec3(1,0,0)), f.x), mix(nlHash(i + vec3(0,1,0)), nlHash(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(nlHash(i + vec3(0,0,1)), nlHash(i + vec3(1,0,1)), f.x), mix(nlHash(i + vec3(0,1,1)), nlHash(i + vec3(1,1,1)), f.x), f.y), f.z); }
 float nlFbm(vec3 p) { return 0.6 * nlNoise(p) + 0.3 * nlNoise(p * 2.13 + 7.1) + 0.1 * nlNoise(p * 4.7 + 3.3); }`;
-function tissueDetail(mat, { freq = 55, bump = 0.22, grain = 0 } = {}) {
+// Fresh-tissue look, all in the shader (no image files):
+//   * a little 3D noise bumps the surface (grainy tissue) under a smooth wet clear coat
+//   * blotchy colour, because real tissue is never one flat colour
+//   * a web of fine capillaries and larger surface vessels painted on (ridges of warped noise)
+//   * light that soaks into the tissue and comes back out reddish (a cheap subsurface-scattering stand-in)
+//   * on cut faces: grain plus tiny dark-red dots where small vessels were cut across
+function tissueDetail(mat, { freq = 55, bump = 0.22, grain = 0, vessels = 0, vfreq = 7, vbig = 0, blot = 0.08, sss = 0.1, dots = 0, gain = 1 } = {}) {
   mat.onBeforeCompile = sh => {
-    sh.uniforms.nlFreq = { value: freq }; sh.uniforms.nlBump = { value: bump }; sh.uniforms.nlGrain = { value: grain };
+    Object.assign(sh.uniforms, { nlFreq: { value: freq }, nlBump: { value: bump }, nlGrain: { value: grain }, nlVes: { value: vessels },
+      nlVFreq: { value: vfreq }, nlVBig: { value: vbig }, nlBlot: { value: blot }, nlSss: { value: sss }, nlDots: { value: dots }, nlGain: { value: gain } });
     sh.vertexShader = 'varying vec3 vNlW;\n' + sh.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n vNlW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = 'varying vec3 vNlW;\nuniform float nlFreq, nlBump, nlGrain;\n' + NOISE_GLSL + '\n' + sh.fragmentShader
+    sh.fragmentShader = 'varying vec3 vNlW;\nuniform float nlFreq, nlBump, nlGrain, nlVes, nlVFreq, nlVBig, nlBlot, nlSss, nlDots, nlGain;\n' + NOISE_GLSL + `
+float nlRidge(vec3 p, float w) { vec3 q = p + 1.1 * vec3(nlFbm(p * 0.5), nlFbm(p * 0.5 + 11.3), nlFbm(p * 0.5 + 23.7));
+  q += 0.35 * vec3(nlNoise(q * 2.1), nlNoise(q * 2.1 + 4.4), nlNoise(q * 2.1 + 9.9));
+  return 1.0 - smoothstep(0.0, w, abs(nlFbm(q) - 0.5)); }
+float nlVessel(vec3 p) { return max(nlVBig * nlRidge(p * nlVFreq, 0.011), 0.6 * nlRidge(p * nlVFreq * 3.4 + 5.0, 0.013)); }
+` + sh.fragmentShader
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec3 p = vNlW * nlFreq; float e = 0.35, n0 = nlFbm(p);
           vec3 g = vec3(nlFbm(p + vec3(e, 0, 0)), nlFbm(p + vec3(0, e, 0)), nlFbm(p + vec3(0, 0, e))) - n0;
+          if (nlVes > 0.0) { float h = 0.012 * nlVFreq, v0 = nlVessel(vNlW);       // vessels stand up a little
+            g += 3.0 * nlVes * (vec3(nlVessel(vNlW + vec3(h / nlVFreq, 0, 0)), nlVessel(vNlW + vec3(0, h / nlVFreq, 0)), nlVessel(vNlW + vec3(0, 0, h / nlVFreq))) - v0); }
           g = mat3(viewMatrix) * (g / e); normal = normalize(normal - nlBump * (g - dot(g, normal) * normal)); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        if (nlGrain > 0.0) diffuseColor.rgb *= 1.0 - nlGrain + 2.0 * nlGrain * nlFbm(vNlW * nlFreq * 0.6);`);
+        diffuseColor.rgb *= nlGain;
+        if (nlBlot > 0.0) { float b = nlFbm(vNlW * 2.6 + 3.1);
+          diffuseColor.rgb *= mix(vec3(1.0 - nlBlot, 1.0 - 0.4 * nlBlot, 1.0 + 0.3 * nlBlot), vec3(1.0 + nlBlot, 1.0 - 0.5 * nlBlot, 1.0 - 0.7 * nlBlot), smoothstep(0.3, 0.7, b)); }
+        if (nlGrain > 0.0) diffuseColor.rgb *= 1.0 - nlGrain + 2.0 * nlGrain * nlFbm(vNlW * nlFreq * 0.6);
+        if (nlVes > 0.0) { float v = nlVessel(vNlW), vein = step(0.55, nlFbm(vNlW * nlVFreq * 0.5 + 40.0));
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.42, 0.035, 0.04), vec3(0.27, 0.07, 0.16), vein), clamp(v * nlVes, 0.0, 1.0)); }
+        if (nlDots > 0.0) { vec3 c = floor(vNlW * nlFreq * 0.9); float r = nlHash(c);
+          float d = length(fract(vNlW * nlFreq * 0.9) - 0.5 - 0.3 * (vec3(nlHash(c + 1.7), nlHash(c + 3.1), nlHash(c + 5.3)) - 0.5));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.04, 0.05), nlDots * step(0.9, r) * (1.0 - smoothstep(0.04, 0.09, d))); }`)
+      .replace('#include <opaque_fragment>', `
+        if (nlSss > 0.0) { float f = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+          outgoingLight += nlSss * diffuseColor.rgb * vec3(1.0, 0.38, 0.28) * (0.3 + 0.9 * f * f); }
+        #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => `nl${freq}_${bump}_${grain}`;
+  mat.customProgramCacheKey = () => `nl${freq}_${bump}_${grain}_${vessels}_${vfreq}_${vbig}_${blot}_${sss}_${dots}_${gain}`;
   return mat;
 }
-const organMat = (color, vc) => tissueDetail(new THREE.MeshPhysicalMaterial({ color, vertexColors: !!vc, roughness: 0.55, metalness: 0,
-  clearcoat: 0.35, clearcoatRoughness: 0.45 }));   // moist tissue look
+const wetMat = (color, vc) => new THREE.MeshPhysicalMaterial({ color, vertexColors: !!vc, roughness: 0.5, metalness: 0,
+  clearcoat: 0.6, clearcoatRoughness: 0.16,                           // thin wet film
+  sheen: 0.12, sheenRoughness: 0.6, sheenColor: new THREE.Color(0xff8a78), envMapIntensity: 0.8 });
+// Diagram colours (bright blue veins, salmon muscle) turned into natural tissue tones: a little less
+// saturated and darker, as fresh organs look under a lamp.
+function naturalTone(color) {
+  const c = new THREE.Color(color), h = {}; c.getHSL(h);
+  const blueish = h.h > 0.5 && h.h < 0.8, greenish = h.h > 0.18 && h.h <= 0.5;
+  c.setHSL(h.h, h.s * (blueish ? 0.55 : greenish ? 0.65 : 0.82), h.l * (blueish ? 0.78 : 0.86));
+  return c;
+}
+const organMat = (color, vc, o = {}) => tissueDetail(wetMat(naturalTone(color), vc), { vessels: 0.3, vfreq: 5, ...o });
 
 // ------------------------------- surface blood vessels ----------------------------------
 // Organs whose vessels are easy to see on the outside get a branching network of small arteries (red)
@@ -813,11 +855,12 @@ function buildProcedural(key) {
   const root = new THREE.Group();
   const list = [];
   for (const [name, p] of Object.entries(spec.parts)) {
-    const mesh = new THREE.Mesh(p.geo, organMat(p.color, p.geo.attributes.color));
+    const plainPart = /^Surf|Lumen|Urine|Bile|Vitreous|Lens|Cornea|Canal|Cavity|Fat|Nodes|Ducts|Nerve|RLN|Optic/i.test(name);
+    const mesh = new THREE.Mesh(p.geo, organMat(p.color, p.geo.attributes.color, plainPart ? { vessels: 0, blot: 0.04 } : {}));
     mesh.name = name;
     mesh.userData = { label: p.label };
     root.add(mesh);
-    list.push({ name, mesh, base: new THREE.Color(p.color), cap: new THREE.Color(p.cap), layer: p.layer ?? 0, noCap: !!p.noCap });
+    list.push({ name, mesh, base: naturalTone(p.color), cap: naturalTone(p.cap), layer: p.layer ?? 0, noCap: !!p.noCap });
   }
   const box = new THREE.Box3().setFromObject(root);           // in cm
   const size = box.getSize(V()), centre = box.getCenter(V());
@@ -835,8 +878,11 @@ function setupBrain(root) {
   root.traverse(o => {
     if (!o.isMesh) return;
     const x = o.userData || {};                       // glTF extras written by the Blender script
-    o.material = o.material.clone(); o.material.roughness = x.layer != null ? 0.5 : 0.6; o.material.metalness = 0;
-    if (x.layer != null) tissueDetail(o.material, { freq: 70, bump: 0.12 });
+    const src = o.material, vessel = /Arter|Vein/.test(o.name), cortex = !!x.is_cortex || /Cerebell|Brainstem/.test(o.name);
+    o.material = wetMat(src.color.clone(), src.vertexColors);
+    if (vessel) { o.material.roughness = 0.35; o.material.sheen = 0; tissueDetail(o.material, { freq: 160, bump: 0.06, blot: 0.05, sss: 0.12 }); }
+    else tissueDetail(o.material, cortex ? { freq: 75, bump: 0.14, vessels: 0.75, vfreq: 9, vbig: 0.8, blot: 0.09, sss: 0.12 }
+                                         : { freq: 75, bump: 0.1, vessels: 0.25, vfreq: 9, blot: 0.06, sss: 0.1 });
     const base = o.material.color.clone();
     const cap = x.cap_color ? new THREE.Color(...x.cap_color) : base.clone().lerp(new THREE.Color(0xc9a79d), 0.45).multiplyScalar(0.9);
     const p = { name: o.name, mesh: o, base, cap, layer: x.layer || 0,
@@ -1112,10 +1158,10 @@ function stencilPair(plane) {
 }
 function capMesh(color, other, layer, isMass) {
   const rep = THREE.ReplaceStencilOp;
-  const m = tissueDetail(new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, emissive: isMass ? 0x9a9a9a : 0x000000,
+  const m = tissueDetail(new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, envMapIntensity: 0, toneMapped: false, emissive: isMass ? 0x9a9a9a : 0x000000,
     clippingPlanes: [other], stencilWrite: true, stencilRef: 0, stencilFunc: THREE.NotEqualStencilFunc,
     stencilFail: rep, stencilZFail: rep, stencilZPass: rep,
-    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -(2 + 3 * layer) }), { freq: 90, bump: isMass ? 0 : 0.18, grain: isMass ? 0 : 0.09 });
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -(2 + 3 * layer) }), { freq: 90, bump: isMass ? 0 : 0.18, grain: isMass ? 0 : 0.09, blot: isMass ? 0 : 0.06, sss: 0, dots: isMass ? 0 : 0.6, gain: isMass ? 1 : 0.7 });
   const cap = new THREE.Mesh(capGeo, m);
   cap.frustumCulled = false;
   cap.onAfterRender = r => r.clearStencil();
@@ -1140,7 +1186,8 @@ function buildSlices() {
     s.tag = makeTag(String(s.label)); sliceRoot.add(s.tag);
     for (const p of ordered) {
       if (p.capOnly) continue;
-      const m = new THREE.Mesh(p.mesh.geometry, tissueDetail(new THREE.MeshStandardMaterial({ color: p.base.clone(), roughness: 0.55, vertexColors: !!p.mesh.geometry.attributes.color, clippingPlanes: s.planes })));
+      const pm = wetMat(p.base.clone(), !!p.mesh.geometry.attributes.color); pm.clippingPlanes = s.planes;
+      const m = new THREE.Mesh(p.mesh.geometry, tissueDetail(pm, { vessels: /Arter|Vein|Surf/.test(p.name) ? 0 : 0.5, vfreq: 8 }));
       m.matrixAutoUpdate = false; m.matrix.copy(p.mesh.matrixWorld); m.renderOrder = 10000;
       m.userData = { part: p.name, slice: i }; s.group.add(m); s.meshes.push(m);
     }
