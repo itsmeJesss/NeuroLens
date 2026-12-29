@@ -13,7 +13,12 @@ Options:
                     (it is copied, never modified, and then hidden)
   --no-turntable    skip the 120-frame MP4
   --turntable-res N turntable resolution (default 512)
-  --samples N       Eevee render samples (default 32)
+  --samples N       render samples (default 32)
+  --real DIR        build the REAL-ANATOMY brain from the meshes made by tools/real_brain/
+                    (segment.py, mesh.py, cortex_fs.py, allen_parts.py, vessels.py): FreeSurfer fsaverage
+                    cortex split into lobes, white matter, corpus callosum, thalamus, basal ganglia,
+                    hippocampus, ventricles, cerebellum with folia, brainstem (Allen atlas), pituitary,
+                    arteries (base from a real MR angiogram) and veins. Real size, coloured like tissue.
 
 Conventions: +Z up, the face points to -Y, the patient's LEFT side is +X.
 After running, highlight(["Temporal_L"]) etc. can be called from the Python console.
@@ -75,6 +80,58 @@ PARTS = {
 }
 LOBES = ["Frontal_L", "Frontal_R", "Parietal_L", "Parietal_R",
          "Temporal_L", "Temporal_R", "Occipital_L", "Occipital_R"]
+# Extra parts of the real-anatomy brain (--real). Same tuple layout; loc/scale/rot unused.
+REAL_EXTRA = {
+    "Cortex_L":    ((0, 0, 0), (1, 1, 1), (0, 0, 0), (0.80, 0.63, 0.59),
+                    "Cerebral cortex, left (grey matter)",
+                    "The folded outer layer of nerve cells, about 2-4 mm thick. Grooves are sulci, ridges are gyri.",
+                    ["glioma", "metastasis"], "cap"),
+    "Cortex_R":    ((0, 0, 0), (1, 1, 1), (0, 0, 0), (0.80, 0.63, 0.59),
+                    "Cerebral cortex, right (grey matter)",
+                    "The folded outer layer of nerve cells, about 2-4 mm thick. Grooves are sulci, ridges are gyri.",
+                    ["glioma", "metastasis"], "cap"),
+    "WhiteMatter": ((0, 0, 0), (1, 1, 1), (0, 0, 0), (0.94, 0.90, 0.83),
+                    "White matter",
+                    "Bundles of nerve fibres that connect brain areas to each other and to the spinal cord; the branching white core of the cerebellum is the arbor vitae.",
+                    ["glioma", "lymphoma", "metastasis"], "inner"),
+    "CorpusCallosum": ((0, 0, 0), (1, 1, 1), (0, 0, 0), (0.95, 0.92, 0.86),
+                    "Corpus callosum",
+                    "The thick bridge of about 200 million nerve fibres joining the left and right hemispheres.",
+                    ["glioma (butterfly glioma)", "lymphoma"], "inner"),
+    "Thalamus":    ((0, 0, 0), (1, 1, 1), (0, 0, 0), (0.74, 0.58, 0.55),
+                    "Thalamus",
+                    "The brain's relay station: passes sight, sound, touch and taste signals on to the cortex, and helps control sleep and alertness.",
+                    ["glioma", "lymphoma"], "inner"),
+    "BasalGanglia": ((0, 0, 0), (1, 1, 1), (0, 0, 0), (0.71, 0.55, 0.52),
+                    "Basal ganglia (caudate, putamen, globus pallidus)",
+                    "Deep grey matter that helps start and smooth movements and forms habits; affected in Parkinson's disease.",
+                    ["glioma", "lymphoma"], "inner"),
+    "Hippocampus": ((0, 0, 0), (1, 1, 1), (0, 0, 0), (0.78, 0.60, 0.56),
+                    "Hippocampus and amygdala",
+                    "Inside the temporal lobe: the hippocampus forms new memories, the amygdala handles fear and emotion.",
+                    ["glioma", "DNET (in young people with seizures)"], "inner"),
+    "Ventricles":  ((0, 0, 0), (1, 1, 1), (0, 0, 0), (0.62, 0.80, 0.92),
+                    "Ventricles (cerebrospinal fluid)",
+                    "Fluid-filled spaces that make and drain cerebrospinal fluid, which cushions the brain.",
+                    ["ependymoma", "choroid plexus tumour", "colloid cyst"], "inner"),
+    "Arteries":    ((0, 0, 0), (1, 1, 1), (0, 0, 0), (0.72, 0.10, 0.08),
+                    "Arteries",
+                    "Bring oxygen-rich blood: the carotid and basilar arteries join in the circle of Willis at the base, then the anterior, middle and posterior cerebral arteries spread over the surface. Base arteries are from a real MR angiogram.",
+                    [], "vessel"),
+    "Veins":       ((0, 0, 0), (1, 1, 1), (0, 0, 0), (0.30, 0.22, 0.46),
+                    "Veins and venous sinuses",
+                    "Drain used blood: surface veins run up to the superior sagittal sinus, which flows back through the straight, transverse and sigmoid sinuses to the neck.",
+                    [], "vessel"),
+}
+REAL_LAYER = {"WhiteMatter": 1, "CorpusCallosum": 1, "Thalamus": 2, "BasalGanglia": 2, "Hippocampus": 2,
+              "Ventricles": 3, "Arteries": 4, "Veins": 5}
+REAL_INNER = {"WhiteMatter", "CorpusCallosum", "Thalamus", "BasalGanglia", "Hippocampus", "Ventricles", "Cortex_L", "Cortex_R"}
+REAL_CAP = {"WhiteMatter": (0.95, 0.92, 0.86), "CorpusCallosum": (0.96, 0.93, 0.87), "Thalamus": (0.70, 0.55, 0.52),
+            "BasalGanglia": (0.67, 0.52, 0.49), "Hippocampus": (0.74, 0.57, 0.53), "Ventricles": (0.74, 0.86, 0.94),
+            "Arteries": (0.62, 0.08, 0.06), "Veins": (0.26, 0.18, 0.40), "Brainstem": (0.90, 0.85, 0.78),
+            "PituitaryRegion": (0.85, 0.62, 0.55), "Cerebellum": (0.72, 0.56, 0.53)}
+REAL_LABEL = {"PituitaryRegion": "Pituitary gland and stalk"}
+
 CLASS_TO_PARTS = {  # simplified, typical-location teaching map (not a diagnosis)
     "glioma":     ["Frontal_L", "Frontal_R", "Temporal_L", "Temporal_R"],
     "meningioma": LOBES,
@@ -88,7 +145,7 @@ SUBDIV = {"cortex": 5, "folia": 5, "smooth": 4}   # bmesh levels: 5 -> 5120 tris
 # --------------------------------------------------------------------------------------
 def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
-    a = {"out": None, "source": None, "turntable": True, "tt_res": 512, "samples": 32}
+    a = {"out": None, "source": None, "turntable": True, "tt_res": 512, "samples": 32, "real": None}
     i = 0
     while i < len(argv):
         k = argv[i]
@@ -97,6 +154,7 @@ def parse_args():
         elif k == "--no-turntable": a["turntable"] = False
         elif k == "--turntable-res": a["tt_res"] = int(argv[i+1]); i += 1
         elif k == "--samples": a["samples"] = int(argv[i+1]); i += 1
+        elif k == "--real": a["real"] = os.path.abspath(argv[i+1]); i += 1
         i += 1
     if not a["out"]:
         base = os.path.dirname(bpy.data.filepath) if bpy.data.filepath else os.path.expanduser("~")
@@ -107,7 +165,7 @@ def parse_args():
 def log(msg): print(f"[NeuroLens] {msg}", flush=True)
 
 # ------------------------------- Step 0: inspect ---------------------------------------
-OURS = set(PARTS) | {"NL_Camera", "NL_Rig", "NL_Target", "NL_Key", "NL_Fill", "NL_Rim"}
+OURS = set(PARTS) | set(REAL_EXTRA) | {"NL_Camera", "NL_Rig", "NL_Target", "NL_Key", "NL_Fill", "NL_Rim"}
 
 def inspect_and_clean():
     log("Scene objects: " + ", ".join(f"{o.name}({o.type})" for o in bpy.data.objects))
@@ -115,7 +173,7 @@ def inspect_and_clean():
     for name in OURS:
         o = bpy.data.objects.get(name)
         if o: bpy.data.objects.remove(o, do_unlink=True)
-    for name in PARTS:
+    for name in list(PARTS) + list(REAL_EXTRA):
         for coll in (bpy.data.meshes, bpy.data.materials):
             d = coll.get(name)
             if d and d.users == 0: coll.remove(d)
@@ -246,6 +304,38 @@ def normalise(objs, width=1.0):
         o.rotation_euler = (0, 0, 0); o.scale = (1, 1, 1)
     bpy.context.view_layer.update()
 
+# ------------------------------- Step 1 (real anatomy) --------------------------------
+REAL = False
+def build_real(folder):
+    """Import the real-anatomy part meshes (MNI millimetres) at true size.
+    1 Blender unit = 12 cm, the patient's left is +X, the face points to -Y, +Z up."""
+    import numpy as np
+    global REAL
+    REAL = True
+    PARTS.update(REAL_EXTRA)
+    objs = {}
+    order = LOBES + ["Cortex_L", "Cortex_R", "Cerebellum", "Brainstem", "PituitaryRegion", "WhiteMatter", "CorpusCallosum",
+                     "Thalamus", "BasalGanglia", "Hippocampus", "Ventricles", "Arteries", "Veins"]
+    for name in order:
+        f = os.path.join(folder, name + ".npz")
+        if not os.path.exists(f): log(f"missing {f}"); continue
+        z = np.load(f)
+        v = z["verts"].astype(np.float64); fc = z["faces"].astype(np.int64); col = z["colors"].astype(np.float32)
+        v = np.stack([-v[:, 0], -v[:, 1], v[:, 2]], 1) / 120.0
+        me = bpy.data.meshes.new(name)
+        me.vertices.add(len(v)); me.vertices.foreach_set("co", v.ravel().astype(np.float32))
+        me.loops.add(fc.size); me.loops.foreach_set("vertex_index", fc.ravel().astype(np.int32))
+        me.polygons.add(len(fc)); me.polygons.foreach_set("loop_start", (np.arange(len(fc)) * 3).astype(np.int32))
+        me.polygons.foreach_set("loop_total", np.full(len(fc), 3, np.int32))
+        me.update(calc_edges=True); me.validate(verbose=False)
+        ca = me.color_attributes.new("Col", 'FLOAT_COLOR', 'POINT')
+        rgba = np.c_[col, np.ones(len(col), np.float32)]
+        ca.data.foreach_set("color", rgba.ravel())
+        me.shade_smooth()
+        ob = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(ob)
+        objs[name] = ob
+    return objs
+
 # ------------------------------- Step 2: metadata --------------------------------------
 def add_metadata(objs):
     for name, ob in objs.items():
@@ -255,6 +345,13 @@ def add_metadata(objs):
         ob["typical_tumor_types"] = list(tumors)
         ob["is_cortex"] = name in LOBES
         ob["glow"] = 0.0          # drives the material's emission strength
+        if REAL:
+            ob["layer"] = REAL_LAYER.get(name, 0)           # cut-face drawing order on the website (outer first)
+            ob["lobe_color"] = list(PARTS[name][3])        # colour for the colour-coded view
+            ob["cap_color"] = list(REAL_CAP.get(name, (0.74, 0.60, 0.57)))   # colour of a cut face (grey matter by default)
+            if name in REAL_LABEL: ob["label"] = REAL_LABEL[name]
+            if name in LOBES: ob["no_cap"] = True                    # open surface: cut faces come from Cortex_L/R
+            if name.startswith("Cortex_"): ob["cap_only"] = True     # closed surface used only for the grey cut faces
 
 # ------------------------------- Step 3: materials -------------------------------------
 def bsdf_of(mat):
@@ -268,6 +365,14 @@ def make_materials(objs):
         b = bsdf_of(mat)
         b.inputs["Base Color"].default_value = (*PARTS[name][3], 1)
         b.inputs["Roughness"].default_value = 0.55
+        if REAL:   # tissue colour painted per vertex (darker in the grooves), moist surface
+            nt = mat.node_tree
+            ca = nt.nodes.get("NL_Col") or nt.nodes.new("ShaderNodeVertexColor")
+            ca.name = "NL_Col"; ca.layer_name = "Col"
+            nt.links.new(ca.outputs["Color"], b.inputs["Base Color"])
+            b.inputs["Roughness"].default_value = 0.42
+            for k, val in (("Coat Weight", 0.25), ("Coat Roughness", 0.35), ("Subsurface Weight", 0.08)):
+                if k in b.inputs: b.inputs[k].default_value = val
         b.inputs["Emission Color"].default_value = (*GLOW_COLOR, 1)
         b.inputs["Emission Strength"].default_value = 0.0
         b.inputs["Alpha"].default_value = 1.0
@@ -297,7 +402,15 @@ def highlight(parts, glow_color=GLOW_COLOR, muted_alpha=MUTED_ALPHA):
     unknown = parts - set(PARTS)
     if unknown: raise ValueError(f"Unknown parts: {sorted(unknown)}")
     for name in PARTS:
-        ob = bpy.data.objects[name]; b = bsdf_of(ob.active_material)
+        ob = bpy.data.objects.get(name)
+        if ob is None: continue
+        b = bsdf_of(ob.active_material)
+        if REAL:
+            inner = name in REAL_INNER
+            b.inputs["Alpha"].default_value = 1.0 if name in parts else (0.0 if inner else muted_alpha * 0.5)
+            ob.hide_render = inner
+            ob["glow"] = 1.0 if name in parts else 0.0
+            continue
         if name in parts:
             b.inputs["Base Color"].default_value = (*glow_color, 1)
             b.inputs["Alpha"].default_value = 1.0
@@ -312,9 +425,12 @@ def highlight(parts, glow_color=GLOW_COLOR, muted_alpha=MUTED_ALPHA):
 def show_overview():
     """Every part in its own distinct colour, opaque, no glow."""
     for name in PARTS:
-        ob = bpy.data.objects[name]; b = bsdf_of(ob.active_material)
-        b.inputs["Base Color"].default_value = (*PARTS[name][3], 1)
+        ob = bpy.data.objects.get(name)
+        if ob is None: continue
+        b = bsdf_of(ob.active_material)
+        if not REAL: b.inputs["Base Color"].default_value = (*PARTS[name][3], 1)
         b.inputs["Alpha"].default_value = 1.0
+        ob.hide_render = REAL and name in REAL_INNER   # inner parts hidden in renders
         ob["glow"] = 0.0
     _refresh()
 
@@ -322,6 +438,10 @@ def show_overview():
 def setup_render(samples=32):
     sc = bpy.context.scene
     sc.render.engine = 'BLENDER_EEVEE'
+    if REAL:   # headless-friendly: Cycles on the CPU with denoising
+        sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = samples
+        try: sc.cycles.use_denoising = True
+        except Exception: pass
     sc.render.resolution_x = sc.render.resolution_y = 1024
     sc.render.resolution_percentage = 100
     sc.render.film_transparent = False
@@ -351,7 +471,7 @@ def setup_render(samples=32):
     rig = bpy.data.objects.new("NL_Rig", None); sc.collection.objects.link(rig)
     cam_data = bpy.data.cameras.new("NL_Camera"); cam_data.lens = 50
     cam = bpy.data.objects.new("NL_Camera", cam_data); sc.collection.objects.link(cam)
-    cam.parent = rig; cam.location = (2.55, 0.0, 0.11)       # patient's left side (+X)
+    cam.parent = rig; cam.location = (3.1 if REAL else 2.55, 0.0, 0.11)       # patient's left side (+X)
     _track(cam, target); sc.camera = cam
     for name, loc, power, size in (("NL_Key", (1.6, -1.3, 1.15), 23, 1.1),
                                    ("NL_Fill", (1.7, 1.35, 0.15), 8, 1.4),
@@ -419,7 +539,10 @@ def export_glb(objs, path):
     bpy.context.view_layer.objects.active = next(iter(objs.values()))
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True,
                               export_extras=True, export_apply=True, export_yup=True,
-                              export_materials='EXPORT', export_cameras=False, export_lights=False)
+                              export_materials='EXPORT', export_cameras=False, export_lights=False,
+                              **({"export_draco_mesh_compression_enable": True, "export_draco_mesh_compression_level": 7,
+                                  "export_draco_position_quantization": 14, "export_draco_normal_quantization": 10,
+                                  "export_draco_color_quantization": 8} if REAL else {}))
     return read_glb_nodes(path)
 
 def read_glb_nodes(path):
@@ -445,7 +568,7 @@ def main():
     os.makedirs(rdir, exist_ok=True)
     log(f"output: {out}")
     inspect_and_clean()
-    objs = build_brain(a["source"])
+    objs = build_real(a["real"]) if a["real"] else build_brain(a["source"])
     dims = [max((o.matrix_world @ v.co)[i] for o in objs.values() for v in o.data.vertices) -
             min((o.matrix_world @ v.co)[i] for o in objs.values() for v in o.data.vertices) for i in range(3)]
     log(f"built {len(objs)} parts, {count_tris(objs)} triangles, size X/Y/Z = "

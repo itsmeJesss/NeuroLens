@@ -37,6 +37,32 @@ blender --background --python blender/neurolens_blender.py -- --out ./neurolens_
 ```
 Or open Blender, paste the script into the Text Editor and press Run.
 
+### Real-anatomy brain (what the website uses)
+
+`web/brain.glb` is built from real brain data, not drawn by hand. The scripts in `tools/real_brain/`
+turn open neuroimaging data into meshes, then Blender assembles them:
+
+```bash
+cd tools/real_brain
+python3 segment.py && python3 mesh.py         # ICBM 2009 template + Julich atlas -> lobe labels
+python3 cortex_fs.py                          # FreeSurfer fsaverage cortex (sharp folds), split into lobes
+python3 allen_parts.py                        # Allen atlas: thalamus, basal ganglia, hippocampus, ventricles,
+                                              #   corpus callosum, cerebellum (with folia), brainstem
+python3 register_mra.py && python3 vessels.py # arteries from a real MR angiogram + surface arteries/veins, sinuses
+blender --background --python ../../blender/neurolens_blender.py -- --real /tmp/real/parts --out ./out --no-turntable
+```
+
+* 21 parts, about 590k triangles, Draco-compressed GLB (2 MB). The website decodes it with three.js's DRACOLoader.
+* Outside: eight cortical lobes with real gyri and sulci, cerebellum with folia, brainstem, pituitary,
+  a network of red arteries (middle, anterior and posterior cerebral branches) and purple veins draining to the sinuses.
+* Inside (seen when you slice, or by clicking an inner part): grey-matter ribbon, white matter with the
+  cerebellar arbor vitae, corpus callosum, thalamus, basal ganglia, hippocampus and amygdala, ventricles.
+* glTF extras add `layer`, `cap_color`, `no_cap` and `cap_only` so the slicer knows how to colour each cut face.
+
+The other organs are drawn in the browser. They now carry a fine wet-tissue surface texture, grainy cut faces,
+and, where vessels show on the outside (heart, stomach, bowel, bladder, uterus, eye and others), a branching
+network of small arteries and veins grown over the surface from where the blood supply enters.
+
 * 11 parts, each its own object and collection: `Frontal_L/R`, `Parietal_L/R`, `Temporal_L/R`,
   `Occipital_L/R`, `Cerebellum`, `Brainstem`, `PituitaryRegion`. About 49k triangles in total, 1 unit wide,
   scale and rotation applied, origins at each part's centre.
@@ -178,3 +204,11 @@ thymoma, phaeochromocytoma, giant cell tumour of bone) or **Not a tumour** (ston
 Dataset: Masoud Nickparvar, *Brain Tumor MRI Dataset* (Kaggle), compiled from figshare, SARTAJ and Br35H.
 Check the dataset page for its licence before publishing results or sample images.
 Libraries: three.js (MIT), onnxruntime-web (MIT, Microsoft), dicomParser (MIT, Chris Hafey / Cornerstone).
+
+Brain anatomy data:
+* FreeSurfer *fsaverage5* surfaces (Fischl et al.), as bundled with nilearn.
+* Allen Human Reference Atlas, CC BY 4.0 (Ding et al. 2016, *J Comp Neurol*).
+* ICBM 2009 MNI152 template (Fonov et al. 2011, McConnell Brain Imaging Centre).
+* Julich-Brain cytoarchitectonic atlas (Amunts et al. 2020), used for lobe borders.
+* `chris_MRA` / `chris_t1` sample scans from NiiVue (Chris Rorden, CC BY-NC 4.0), used for the base arteries.
+Atlas and template files were taken from the niivue-demo-images repository.

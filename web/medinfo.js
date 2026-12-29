@@ -91,6 +91,70 @@ export const PARTS = {
         ['Tumours', ['Diffuse midline glioma, H3 K27-altered (formerly DIPG): mainly children, poor prognosis.']],
       ],
     },
+    WhiteMatter: {
+      title: 'White matter', sub: 'Myelinated nerve fibres (axons) under the cortex; the arbor vitae is the white core of the cerebellum.',
+      key: ['Association fibres link areas in one hemisphere, commissural fibres cross to the other, projection fibres run to the brainstem and cord.',
+        'Looks white because of myelin (fatty insulation), which speeds up signals.', 'Blood: deep perforating and medullary branches of the cerebral arteries.'],
+      sections: [
+        ['Anatomy', ['Internal capsule carries motor and sensory fibres between the cortex and brainstem.', 'Arbor vitae ("tree of life"): the branching white matter seen when the cerebellum is cut.']],
+        ['Tumours', ['Diffuse gliomas spread along white-matter tracts.', 'Primary CNS lymphoma and metastases often lie near the grey-white junction.']],
+      ],
+    },
+    CorpusCallosum: {
+      title: 'Corpus callosum', sub: 'The largest commissure: about 200 million axons joining the two hemispheres.',
+      key: ['Parts: rostrum, genu, body and splenium.', 'Lets the hemispheres share information.', 'Blood: pericallosal branches of the anterior cerebral artery; splenium from the PCA.'],
+      sections: [
+        ['Tumours', ['"Butterfly glioma": a glioblastoma crossing the corpus callosum into both hemispheres.', 'Primary CNS lymphoma also crosses the midline here.']],
+      ],
+    },
+    Thalamus: {
+      title: 'Thalamus', sub: 'Paired egg-shaped grey matter on each side of the third ventricle.',
+      key: ['Relays almost all sensory input (except smell) to the cortex.', 'Helps control sleep, alertness and attention.', 'Blood: thalamoperforating and thalamogeniculate branches of the PCA.'],
+      sections: [
+        ['Anatomy', ['Nuclei include VPL (body sensation), VPM (face), LGN (vision) and MGN (hearing).']],
+        ['Tumours', ['Thalamic gliomas (often diffuse midline glioma in children and young adults) and primary CNS lymphoma.']],
+      ],
+    },
+    BasalGanglia: {
+      title: 'Basal ganglia', sub: 'Caudate nucleus, putamen and globus pallidus (with the nucleus accumbens), deep in each hemisphere.',
+      key: ['Select and smooth voluntary movement; also habits and reward.', "Loss of dopamine input causes Parkinson's disease; caudate damage in Huntington's disease.",
+        'Blood: lenticulostriate branches of the middle cerebral artery.'],
+      sections: [
+        ['Tumours', ['Gliomas, lymphoma and metastases; germinomas can arise here in young people.']],
+      ],
+    },
+    Hippocampus: {
+      title: 'Hippocampus and amygdala', sub: 'In the medial temporal lobe, curving along the floor of the lateral ventricle\'s temporal horn.',
+      key: ['Hippocampus: forming new memories (damaged early in Alzheimer\'s disease).', 'Amygdala: fear and emotional memory.', 'A common source of temporal lobe epilepsy.'],
+      sections: [
+        ['Tumours', ['Low-grade epilepsy-associated tumours such as DNET and ganglioglioma; diffuse gliomas.']],
+      ],
+    },
+    Ventricles: {
+      title: 'Ventricles', sub: 'Two lateral ventricles, the third and the fourth ventricle, joined by narrow channels.',
+      key: ['Choroid plexus makes about 500 ml of cerebrospinal fluid (CSF) a day.', 'CSF flows lateral -> third -> aqueduct -> fourth ventricle -> around the brain and cord.',
+        'A blockage causes hydrocephalus (raised pressure).'],
+      sections: [
+        ['Tumours', ['Ependymoma (fourth ventricle in children), choroid plexus tumours, colloid cyst of the third ventricle, central neurocytoma.']],
+      ],
+    },
+    Arteries: {
+      title: 'Arteries of the brain', sub: 'Internal carotid and vertebral arteries join at the circle of Willis.',
+      key: ['Anterior cerebral artery: inner surface of frontal and parietal lobes.', 'Middle cerebral artery: most of the outer surface (most strokes).',
+        'Posterior cerebral artery: occipital lobe and lower temporal lobe.'],
+      sections: [
+        ['In this model', ['The arteries at the base come from a real MR angiogram; the surface branches are traced along the real folds in the usual pattern.']],
+        ['Tumours', ['Meningiomas and pituitary tumours can wrap around the carotid arteries; haemangioblastomas are full of blood vessels.']],
+      ],
+    },
+    Veins: {
+      title: 'Veins and venous sinuses', sub: 'Superficial veins drain upward into the dural venous sinuses.',
+      key: ['Superior sagittal sinus runs along the top midline.', 'Straight, transverse and sigmoid sinuses lead to the internal jugular veins.',
+        'Bridging veins can tear with head injury (subdural haematoma).'],
+      sections: [
+        ['Tumours', ['Parasagittal meningiomas can grow into and block the superior sagittal sinus.']],
+      ],
+    },
     PituitaryRegion: {
       title: 'Pituitary gland (sella turcica)', sub: 'Sits in the sella turcica of the sphenoid, just below the optic chiasm.',
       key: ['Anterior lobe makes GH, PRL, ACTH, TSH, FSH and LH; posterior lobe releases ADH and oxytocin.',
@@ -691,6 +755,14 @@ export const SIMPLE_PARTS = {
     Occipital_R: lobeSimple(['The very back of the brain.', 'Turns signals from your eyes into pictures.'], 'Handles what you see on your left side.'),
     Cerebellum: { sub: 'The "little brain" at the back, under the main brain.', key: ['Keeps your balance.', 'Makes your movements smooth and steady.'] },
     Brainstem: { sub: 'The stalk that joins the brain to the spinal cord.', key: ['Runs automatic jobs like breathing and heartbeat.', 'All messages between brain and body pass through it.'] },
+    WhiteMatter: { sub: 'The wiring under the grey surface.', key: ['Made of nerve fibres that carry messages between brain areas.', 'It looks white because the fibres are wrapped in fat (myelin).'] },
+    CorpusCallosum: { sub: 'A thick bridge between the left and right brain.', key: ['Lets the two halves of the brain talk to each other.'] },
+    Thalamus: { sub: 'Two egg-shaped centres deep in the middle of the brain.', key: ['A relay station: passes what you see, hear and feel on to the right part of the brain.', 'Helps control sleep and being awake.'] },
+    BasalGanglia: { sub: 'Groups of nerve cells deep inside the brain.', key: ['Help you start and smooth your movements.', 'Problems here cause Parkinson\'s disease.'] },
+    Hippocampus: { sub: 'Curled structures deep in the side of the brain.', key: ['The hippocampus stores new memories.', 'The amygdala handles fear and strong feelings.'] },
+    Ventricles: { sub: 'Fluid-filled spaces inside the brain.', key: ['Make the clear fluid (CSF) that cushions the brain.', 'If the fluid is blocked, pressure builds up in the head.'] },
+    Arteries: { sub: 'The red tubes: blood vessels bringing fresh blood.', key: ['They bring oxygen and food to the brain.', 'A blocked artery causes a stroke.'] },
+    Veins: { sub: 'The purple tubes: blood vessels taking used blood away.', key: ['They drain into big channels (sinuses) and then to the neck.'] },
     PituitaryRegion: { sub: 'A pea-sized gland under the brain, behind your eyes.', key: ['The "master gland": it tells other glands what hormones to make.', 'It sits right under the nerves for vision, so a growth here can affect eyesight.'] },
   },
   kidney: {
