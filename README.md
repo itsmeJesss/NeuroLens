@@ -12,6 +12,10 @@ An explainable brain-tumour MRI classifier paired with a labelled, clickable 3D 
 > *typically* arises; they are not derived from the scan. Anyone with health concerns
 > should see a qualified doctor.
 
+
+**Live site:** https://itsmejesss.github.io/NeuroLens/ (published by GitHub Pages from the `web/` folder on every push to `main`,
+see `.github/workflows/pages.yml`; one-time setup: Settings → Pages → Source: GitHub Actions).
+
 ## What's in the folder
 
 | Path | What it is |
