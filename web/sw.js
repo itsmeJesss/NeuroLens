@@ -1,6 +1,6 @@
 // NeuroLens offline support. The first visit with internet saves the whole site (except the Scan Lab's
 // AI runtime, which is saved the first time the Scan Lab is used). After that it opens without internet.
-const VERSION = 'neurolens-v2';
+const VERSION = 'neurolens-v3';
 const CORE = [
 "./",
 "index.html",
@@ -15,6 +15,11 @@ const CORE = [
 "school.js",
 "school-scenes.js",
 "school-process.js",
+"chapter.html",
+"chapter.js",
+"chapter-scenes.js",
+"chapter-diagrams.js",
+"chapters/circulatory.js",
 "classlink.js",
 "brain.glb",
 "brain-lite.glb",

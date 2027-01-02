@@ -234,6 +234,28 @@ thymoma, phaeochromocytoma, giant cell tumour of bone) or **Not a tumour** (ston
 * **Teacher's notes**: one click prints every step's script and every quiz with answers.
 * No logins and no data about students.
 
+## Biology chapter: The Circulatory System (`web/chapter.html`)
+
+The first full ICSE Class 10 chapter (Unit 3, Chapter 7), a trial before the rest of the textbook. One page for
+everyone: there are no accounts or roles, and progress is kept in the browser on that device (`localStorage`).
+
+| Tab | What it does |
+| --- | --- |
+| Learn in 3D | 20 steps in three parts (blood, the heart, vessels and lymph), each with a 3D scene or diagram, key terms and teacher's notes |
+| Watch it work | Blood through the heart, a slowed heartbeat with LUBB/DUP, the pacemaker signal, clotting, capillary exchange |
+| Label the diagram | Drag or tap labels onto the heart, artery/vein and blood cells |
+| Experiment | Blood smear, step by step, then find each kind of cell under a virtual microscope |
+| Revise | Key numbers, tables, blood-group chart, cardiac-cycle timeline, flashcards |
+| Test yourself | 10 auto-marked MCQs and 6 short answers with model answers and self-marking |
+
+**Classroom mode** (button at the top right) turns the page into a projector view with the teacher's script,
+keyboard or clicker control (→ / ← / Space, F for full screen, S for script) and the phone remote.
+
+Files: `chapters/circulatory.js` (all the words, as data), `chapter.js` (page logic), `chapter-scenes.js` (blood cells,
+vessels, clotting in 3D), `chapter-diagrams.js` (flat diagrams and label sets). The heart reuses `heartScene` from
+`school-process.js`. All text and questions are written for NeuroLens; nothing is copied from the textbook.
+A new chapter is a new file in `web/chapters/` with the same shape.
+
 ## Credits
 Dataset: Masoud Nickparvar, *Brain Tumor MRI Dataset* (Kaggle), compiled from figshare, SARTAJ and Br35H.
 Check the dataset page for its licence before publishing results or sample images.

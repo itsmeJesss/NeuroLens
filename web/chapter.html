@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Circulatory System · NeuroLens Biology</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#24304a">
+<link rel="icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/build/three.module.min.js", "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<style>
+  :root { --ink:#1d2433; --muted:#5d667a; --bg:#f4f1ec; --line:#e4dfd6; --z:#cf5a45; --zd:#a63a2b; --zl:#fcefeb; }
+  * { box-sizing:border-box; min-width:0; }
+  html, body { margin:0; background:var(--bg); color:var(--ink); font-family:"Nunito","Segoe UI",system-ui,sans-serif; }
+  button { font:inherit; cursor:pointer; border:0; border-radius:12px; padding:10px 15px; font-weight:800; background:#e9e5dd; color:var(--ink); }
+  button:hover { filter:brightness(.96); } button:disabled { opacity:.4; cursor:default; }
+  button.primary { background:var(--z); color:#fff; } button.dark { background:#24304a; color:#fff; }
+  a { color:inherit; }
+  header.top { background:#fff; border-bottom:1px solid var(--line); }
+  .wrap { max-width:1280px; margin:0 auto; padding:0 20px; }
+  .bar { display:flex; flex-wrap:wrap; align-items:center; gap:14px; padding:12px 0; }
+  .logo { font-size:21px; font-weight:900; text-decoration:none; } .logo span { color:#7a5cc9; } .logo small { font-size:15px; color:var(--muted); font-weight:700; }
+  .crumb { flex:1 1 auto; font-weight:800; font-size:15px; color:var(--muted); } .crumb a { color:var(--zd); text-decoration:none; }
+  .pill { font-size:13px; font-weight:800; padding:5px 11px; border-radius:999px; background:#eef0f4; color:var(--muted); white-space:nowrap; }
+  .pill.ok { background:#e2f4ea; color:#23774b; }
+  .head { padding:18px 0 10px; }
+  .head .unit { margin:0; font-weight:800; color:var(--zd); font-size:14px; }
+  .head h1 { margin:2px 0 12px; font-size:clamp(28px, 3.4vw, 40px); font-weight:900; line-height:1.1; }
+  .tabs { display:flex; flex-wrap:wrap; gap:8px; }
+  .tabs button { background:#fff; font-size:15px; padding:10px 15px; }
+  .tabs button[aria-selected="true"] { background:var(--z); color:#fff; }
+  main { padding:14px 0 40px; }
+  .tab { display:none; } .tab.on { display:block; }
+  /* ---- learn / watch */
+  .learn { display:flex; flex-wrap:wrap; gap:14px; }
+  .stagebox { flex:999 1 600px; display:flex; flex-direction:column; gap:10px; }
+  #stage { position:relative; height:min(66vh, 620px); min-height:380px; border-radius:20px; overflow:hidden; background:radial-gradient(ellipse at 50% 40%, #3a4049 0%, #22272d 78%); }
+  #stage canvas { display:block; }
+  #diagram { position:absolute; inset:0; display:none; align-items:center; justify-content:center; padding:18px; background:#fff; overflow:auto; }
+  #diagram.on { display:flex; } #diagram > svg { width:100%; height:100%; max-height:100%; }
+  #labels { position:absolute; inset:0; pointer-events:none; }
+  .lbl { position:absolute; width:0; height:0; }
+  .lbl .pin { position:absolute; width:11px; height:11px; margin:-5.5px; border-radius:50%; background:#fff; box-shadow:0 0 0 3px rgba(0,0,0,.35); }
+  .lbl .ln { position:absolute; height:2px; background:rgba(255,255,255,.85); transform-origin:0 50%; }
+  .lbl .tx { position:absolute; transform:translate(-50%,-50%); background:#fff; color:var(--ink); font-weight:900; font-size:clamp(13px, 1.25vw, 18px); padding:5px 12px; border-radius:999px; white-space:nowrap; box-shadow:0 6px 18px rgba(0,0,0,.35); border:3px solid var(--z); }
+  #loading { position:absolute; inset:0; display:none; place-items:center; color:#fff; font-weight:800; font-size:18px; }
+  .hint { position:absolute; left:12px; bottom:10px; color:#d7dce2; font-size:13px; font-weight:700; background:rgba(0,0,0,.35); padding:5px 10px; border-radius:999px; }
+  #diagram.on ~ .hint { display:none; }
+  #phase { display:none; align-items:center; gap:14px; background:#fff; border-radius:14px; padding:10px 16px; font-weight:800; }
+  #phase.on { display:flex; } #phase .snd { margin-left:auto; font-size:26px; font-weight:900; color:var(--z); min-width:90px; text-align:right; letter-spacing:.05em; }
+  aside.panel { flex:1 1 360px; background:#fff; border-radius:20px; padding:22px; display:flex; flex-direction:column; gap:12px; }
+  .part { font-size:13px; font-weight:900; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .stepn { font-size:14px; font-weight:900; color:var(--zd); }
+  .panel h2 { margin:0; font-size:clamp(24px, 2.3vw, 32px); line-height:1.12; }
+  .panel p.txt { margin:0; font-size:17px; line-height:1.55; color:#343c4d; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; } .chips span { background:var(--zl); color:var(--zd); font-weight:800; font-size:13.5px; padding:5px 11px; border-radius:999px; }
+  details.notes { background:#fff8e6; border:2px dashed #f0c96a; border-radius:14px; padding:10px 14px; font-size:15px; line-height:1.5; }
+  details.notes summary { font-weight:900; color:#8a6516; cursor:pointer; }
+  .nav { display:grid; grid-template-columns:1fr 1.6fr; gap:10px; margin-top:auto; } .nav button { font-size:18px; padding:14px; }
+  .steplist { display:flex; flex-wrap:wrap; gap:6px; } .steplist button { width:30px; height:30px; padding:0; border-radius:50%; font-size:12px; background:#eee9e1; }
+  .steplist button.seen { background:#f5d2ca; } .steplist button.cur { background:var(--z); color:#fff; }
+  .watchlist { flex:1 1 300px; display:flex; flex-direction:column; gap:10px; }
+  .watchlist button { text-align:left; background:#fff; padding:14px 16px; border-radius:16px; } .watchlist button b { display:block; font-size:17px; } .watchlist button span { font-weight:600; color:var(--muted); font-size:14.5px; }
+  .watchlist button.cur { outline:3px solid var(--z); }
+  /* ---- labels */
+  .lab { display:flex; flex-wrap:wrap; gap:14px; }
+  .board { flex:999 1 560px; background:#fff; border-radius:20px; padding:14px; position:relative; }
+  .board svg { width:100%; height:auto; display:block; touch-action:none; }
+  .tgt { cursor:pointer; } .tgt circle { fill:#fff; stroke:var(--z); stroke-width:3; } .tgt text { font:900 14px Nunito, sans-serif; fill:var(--zd); }
+  .tgt.done circle { fill:#2f9e5e; stroke:#2f9e5e; } .tgt.done text { fill:#fff; } .tgt.hot circle { fill:#ffe9a8; }
+  .placed { font:800 13px Nunito, sans-serif; }
+  .bank { flex:1 1 280px; background:#fff; border-radius:20px; padding:18px; display:flex; flex-direction:column; gap:10px; }
+  .bank .chipset { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { background:var(--zl); color:var(--zd); border:2px solid #f1cfc7; font-size:14.5px; padding:8px 12px; border-radius:999px; touch-action:none; user-select:none; }
+  .chip.sel { background:var(--z); color:#fff; border-color:var(--z); } .chip.used { display:none; }
+  .chip.bad { animation:shake .35s; background:#fde2e2; border-color:#e06060; }
+  @keyframes shake { 25% { transform:translateX(-6px); } 75% { transform:translateX(6px); } }
+  .seg { display:flex; flex-wrap:wrap; gap:8px; } .seg button { background:#fff; } .seg button.on { background:#24304a; color:#fff; }
+  .score { font-weight:900; font-size:18px; }
+  /* ---- experiment */
+  .exp { display:flex; flex-wrap:wrap; gap:14px; }
+  .expsteps { flex:1 1 380px; background:#fff; border-radius:20px; padding:20px; display:flex; flex-direction:column; gap:12px; }
+  .expsteps .pic svg { width:100%; max-height:240px; background:#f6f3ee; border-radius:14px; }
+  .expsteps ol { margin:0; padding-left:22px; display:flex; flex-direction:column; gap:6px; color:var(--muted); } .expsteps li.cur { color:var(--ink); font-weight:800; }
+  .scopebox { flex:999 1 480px; background:#fff; border-radius:20px; padding:20px; display:flex; flex-direction:column; align-items:center; gap:12px; }
+  .scope { width:min(100%, 460px); height:auto; } .scope .cell { cursor:pointer; } .scope .cell:focus { outline:none; }
+  .scope .cell.found { filter:drop-shadow(0 0 0 #2f9e5e) drop-shadow(0 0 5px #2f9e5e); } .scope .cell.miss { animation:shake .35s; }
+  .task { font-size:20px; font-weight:900; text-align:center; } .warnnote { background:#fff3f0; border-radius:12px; padding:10px 14px; font-size:14.5px; color:var(--zd); font-weight:700; }
+  /* ---- revise */
+  .rev { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:14px; }
+  .card { background:#fff; border-radius:20px; padding:20px; } .card h3 { margin:0 0 12px; font-size:20px; } .card.wide { grid-column:1/-1; }
+  .nums { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; } .nums div { background:var(--zl); border-radius:14px; padding:10px 12px; } .nums b { display:block; font-size:19px; color:var(--zd); } .nums span { font-size:13.5px; color:var(--muted); font-weight:700; }
+  table { width:100%; border-collapse:collapse; font-size:15px; } th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; } th { font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; }
+  .scroll { overflow-x:auto; }
+  .timeline { display:flex; min-height:64px; border-radius:12px; overflow:hidden; font-weight:800; font-size:13px; line-height:1.25; color:#fff; } .timeline div { display:flex; align-items:center; justify-content:center; text-align:center; padding:0 6px; }
+  .flash { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:10px; }
+  .flash button { min-height:96px; background:var(--zl); color:var(--zd); font-size:16px; border-radius:16px; } .flash button.flip { background:#24304a; color:#fff; font-weight:700; font-size:14.5px; }
+  .groups .gcells { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; } .groups .gcells div { display:flex; flex-direction:column; align-items:center; text-align:center; gap:4px; background:#faf7f2; border-radius:14px; padding:10px; } .groups .gcells span { font-size:13px; color:var(--muted); font-weight:700; }
+  .gkey { font-size:13.5px; color:var(--muted); font-weight:700; display:flex; align-items:center; gap:8px; } .ka { width:12px; height:12px; background:#f0b63a; clip-path:polygon(50% 0,100% 100%,0 100%); display:inline-block; } .kb { width:12px; height:12px; background:#2f7fd8; display:inline-block; }
+  .ggrid { display:grid; grid-template-columns:1.6fr repeat(4, 1fr); gap:6px; margin-top:10px; max-width:520px; } .gh { font-weight:900; text-align:center; padding:8px 4px; font-size:14px; }
+  .gc { font-size:20px; padding:8px; } .gc.ok { background:#dff3e7; color:#1f7a47; } .gc.no { background:#fde4e0; color:#b23a2a; } .gc.pick { outline:3px solid #24304a; }
+  .gmsg { font-weight:700; color:#343c4d; min-height:48px; }
+  #diagram .groups { width:100%; max-width:820px; }
+  .bp { width:100%; max-width:860px; } .bp svg { width:100%; height:auto; } .pulse-line { stroke-dasharray:1400; animation:pulse 2.4s linear infinite; } @keyframes pulse { from { stroke-dashoffset:1400; } to { stroke-dashoffset:0; } }
+  .bprow { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px; } .bprow div { background:#faf7f2; border-radius:14px; padding:10px 12px; } .bprow b { display:block; font-size:17px; } .bprow span { color:var(--muted); font-size:14px; font-weight:700; } .bprow .warn { background:#fde4e0; }
+  /* ---- test */
+  .test { display:flex; flex-direction:column; gap:14px; max-width:900px; }
+  .q { background:#fff; border-radius:18px; padding:18px 20px; } .q p { margin:0 0 10px; font-size:17px; font-weight:800; }
+  .q label { display:flex; gap:10px; align-items:center; padding:8px 10px; border-radius:10px; cursor:pointer; font-size:16px; } .q label:hover { background:#faf7f2; }
+  .q label.right { background:#dff3e7; font-weight:800; } .q label.wrong { background:#fde4e0; }
+  .q textarea { width:100%; min-height:80px; font:inherit; font-size:15.5px; border:2px solid var(--line); border-radius:12px; padding:10px; }
+  .model { background:#eef6f1; border-radius:12px; padding:10px 14px; margin-top:10px; font-size:15.5px; line-height:1.5; display:none; } .model.on { display:block; }
+  .selfmark { display:none; gap:8px; margin-top:8px; } .selfmark.on { display:flex; }
+  .result { background:#24304a; color:#fff; border-radius:18px; padding:18px 20px; font-size:18px; font-weight:800; display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+  /* ---- classroom mode */
+  body.classroom header.top, body.classroom .head, body.classroom .steplist { display:none; }
+  body.classroom main { padding-top:8px; } body.classroom .wrap { max-width:none; }
+  body.classroom #stage { height:calc(100vh - 120px); }
+  body.classroom .panel h2 { font-size:clamp(28px, 2.8vw, 44px); } body.classroom .panel p.txt { font-size:clamp(18px, 1.7vw, 26px); }
+  body.classroom .lbl .tx { font-size:clamp(15px, 1.5vw, 24px); }
+  .cbar { display:none; gap:10px; align-items:center; padding:10px 0; } body.classroom .cbar { display:flex; }
+  .cbar b { font-size:18px; margin-right:auto; }
+  body.classroom.noscript details.notes { display:none; }
+  dialog { border:0; border-radius:22px; padding:24px; max-width:440px; width:92%; } dialog::backdrop { background:rgba(0,0,0,.45); }
+  #qr svg { width:220px; height:220px; } .code { text-align:center; font-size:32px; font-weight:900; letter-spacing:.18em; }
+  @media (max-width: 760px) { #stage { height:52vh; } }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap bar">
+  <a class="logo" href="index.html">Neuro<span>Lens</span> <small>Biology</small></a>
+  <nav class="crumb" aria-label="Breadcrumb">Zoology › Chapter 7 › <span style="color:var(--ink)">The Circulatory System</span></nav>
+  <span class="pill" id="prog">Progress 0%</span>
+  <button class="dark" id="bClass">Classroom mode</button>
+</div></header>
+
+<div class="wrap">
+  <div class="cbar"><b id="cTitle">The Circulatory System</b><button id="bScript">Hide script</button><button id="bRemote">Phone remote</button><button id="bFull">Full screen</button><button class="primary" id="bExit">Exit classroom mode</button></div>
+  <div class="head">
+    <p class="unit" id="unit"></p>
+    <h1 id="title"></h1>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="learn" aria-selected="true">Learn in 3D</button>
+      <button role="tab" data-tab="watch" aria-selected="false">Watch it work</button>
+      <button role="tab" data-tab="label" aria-selected="false">Label the diagram</button>
+      <button role="tab" data-tab="exp" aria-selected="false">Experiment</button>
+      <button role="tab" data-tab="revise" aria-selected="false">Revise</button>
+      <button role="tab" data-tab="test" aria-selected="false">Test yourself</button>
+    </div>
+  </div>
+
+  <main>
+    <section class="tab on" id="t-learn"><div class="learn">
+      <div class="stagebox" id="learnStage">
+        <div id="stage"><div id="diagram"></div><div id="labels"></div><div id="loading">Loading…</div><div class="hint">Drag to turn · scroll to zoom</div></div>
+        <div id="phase"><span id="phaseTxt"></span><span class="snd" id="phaseSnd"></span></div>
+      </div>
+      <aside class="panel">
+        <div class="part" id="part"></div>
+        <div class="stepn" id="stepn"></div>
+        <h2 id="stitle"></h2>
+        <p class="txt" id="stext"></p>
+        <div class="chips" id="sterms"></div>
+        <details class="notes" id="notes"><summary>Teacher's notes</summary><div id="ssay"></div></details>
+        <div class="steplist" id="steplist"></div>
+        <div class="nav"><button id="bPrev">◀ Back</button><button class="primary" id="bNext">Next ▶</button></div>
+      </aside>
+    </div></section>
+
+    <section class="tab" id="t-watch"><div class="learn">
+      <div class="stagebox" id="watchStage"></div>
+      <div class="watchlist" id="watchlist"></div>
+    </div></section>
+
+    <section class="tab" id="t-label"><div class="lab">
+      <div class="board"><div class="seg" id="labSets" style="margin-bottom:10px"></div><div id="labSvg"></div></div>
+      <div class="bank">
+        <b style="font-size:18px" id="labTitle"></b>
+        <span style="color:var(--muted);font-size:14.5px;font-weight:700">Drag a label onto its number, or tap a label and then tap the number.</span>
+        <div class="chipset" id="chips"></div>
+        <div class="score" id="labScore"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="labReset">Start again</button><button id="labShow">Show answers</button></div>
+      </div>
+    </div></section>
+
+    <section class="tab" id="t-exp"><div class="exp">
+      <div class="expsteps">
+        <b style="font-size:20px" id="expTitle"></b>
+        <div class="warnnote" id="expNote"></div>
+        <div class="pic" id="expPic"></div>
+        <div><b id="expT" style="font-size:18px"></b><p id="expD" style="margin:4px 0 0;color:var(--muted);font-weight:600"></p></div>
+        <ol id="expList"></ol>
+        <div class="nav"><button id="ePrev">◀ Back</button><button class="primary" id="eNext">Next ▶</button></div>
+      </div>
+      <div class="scopebox"><b style="font-size:20px">Under the microscope</b><div class="task" id="hunt">Finish the steps, then find the cells.</div><div id="scope"></div><div class="score" id="huntScore"></div></div>
+    </div></section>
+
+    <section class="tab" id="t-revise"><div class="rev" id="rev"></div></section>
+    <section class="tab" id="t-test"><div class="test" id="test"></div></section>
+  </main>
+</div>
+
+<dialog id="dRemote">
+  <h3 style="margin:0 0 6px">Use your phone as a remote</h3>
+  <p style="color:var(--muted);margin:0 0 8px">Scan with your phone's camera. It shows Next, Back and the teacher's notes. Both devices need internet.</p>
+  <div id="qr" style="display:grid;place-items:center"></div><div class="code" id="code">····</div>
+  <p style="text-align:center"><span class="pill" id="rstat">Starting…</span></p>
+  <div style="display:flex;justify-content:flex-end"><button class="primary" id="dClose">Done</button></div>
+</dialog>
+
+<script type="module" src="chapter.js"></script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
+</body>
+</html>

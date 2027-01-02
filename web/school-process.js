@@ -96,7 +96,7 @@ function varTube(curve, radiusAt, { seg: n = 200, rad = 20, colorAt, caps = fals
   g.setIndex(idx); return g;
 }
 const curveOf = (pts, closed = false) => new THREE.CatmullRomCurve3(pts.map(p => p.isVector3 ? p.clone() : V(...p)), closed, 'centripetal');
-const tube = (pts, r, mat, n = 60, rs = 12) => new THREE.Mesh(new THREE.TubeGeometry(pts.isCurve ? pts : curveOf(pts), n, r, rs, false), mat);
+const tube = (pts, r, mat, n = 60, rs = 12) => new THREE.Mesh(new THREE.TubeGeometry(pts.getPoint ? pts : curveOf(pts), n, r, rs, false), mat);
 const ball = (r, mat, p) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 40, 28), mat); if (p) m.position.set(...p); return m; };
 // A lumpy ball (food, glands, fat): a sphere pushed in and out by noise
 function lumpy(r, amt, detail = 4, seed = 1) {
@@ -561,15 +561,35 @@ export function heartScene(env) {
     lungs: () => ({ p: V(-1.12, 1.15, 0), off: [0, -50] }), pv: () => ({ p: V(0.7, 0.44, -0.15), off: [80, 50] }),
     aorta: () => ({ p: V(0.15, 1.0, -0.05), off: [90, -50] }), body: () => ({ p: V(-0.05, -1.5, 0.05), off: [0, 50] }),
     valve: () => ({ p: V(-0.28, -0.0, 0.0), off: [-130, 10] }),
+    tri: () => ({ p: V(-0.28, 0.0, 0.0), off: [-150, 40] }), bi: () => ({ p: V(0.28, 0.01, -0.03), off: [150, 50] }),
+    psl: () => ({ p: V(-0.13, 0.05, 0.16), off: [-140, -70] }), asl: () => ({ p: V(0.12, 0.03, 0.12), off: [140, -80] }),
+    san: () => ({ p: SAN.clone(), off: [-140, -50] }), avn: () => ({ p: AVN.clone(), off: [-150, 30] }), his: () => ({ p: V(0.02, -0.55, 0.05), off: [130, 60] }),
   };
+  // Conduction system: SA node (pacemaker) → AV node → bundle of His → Purkinje fibres
+  const SAN = V(-0.4, 0.5, 0.04), AVN = V(-0.1, 0.02, 0.0);
+  const condMat = new THREE.MeshStandardMaterial({ color: 0xffd34d, emissive: 0xffb000, emissiveIntensity: 0.6, roughness: 0.4 });
+  const cond = [curveOf([SAN, [-0.3, 0.3, 0.03], AVN]), curveOf([AVN, [-0.02, -0.25, 0.02], [0.0, -0.6, 0.03], [-0.18, -0.78, 0.03], [-0.42, -0.5, 0.03], [-0.5, -0.2, 0.03]]),
+    curveOf([[0.0, -0.6, 0.03], [0.22, -0.88, 0.03], [0.5, -0.62, 0.03], [0.58, -0.25, 0.03]])];
+  const condMeshes = cond.map(c => { const m = tube(c, 0.012, condMat, 60, 8); scene.add(m); return m; });
+  const nodes = [SAN, AVN].map(p => { const m = ball(0.035, condMat, p.toArray()); scene.add(m); return m; });
+  const spark = ball(0.04, new THREE.MeshBasicMaterial({ color: 0xfff6b0, toneMapped: false })), spark2 = spark.clone(); scene.add(spark, spark2);
   const views = { front: { dir: V(0, 0.05, 1), center: V(0, -0.05, 0), radius: 1.15 }, wide: { dir: V(0, 0.05, 1), center: V(0, -0.2, 0), radius: 1.85 } };
-  let anim = 'beat', segR = null;
-  function apply(show = {}) { anim = show.anim || 'beat'; segR = show.seg || null; }
+  let anim = 'beat', segR = null, phaseInfo = null;
+  function apply(show = {}) { anim = show.anim || 'beat'; segR = show.seg || null; const pc = anim === 'pacemaker'; condMeshes.concat(nodes).forEach(m => m.visible = pc); spark.visible = spark2.visible = false; }
   function update(time) {
-    const ph = (time % 1.1) / 1.1, atria = Math.sin(Math.PI * seg(ph, 0, 0.18)) * (1 - seg(ph, 0.18, 0.3)), vent = Math.sin(Math.PI * Math.min(1, Math.max(0, (ph - 0.2) / 0.35)));
+    // 'cycle' plays one 0.85 s heartbeat three times slower, with the real proportions: atria 0.15 s, ventricles 0.30 s, rest 0.40 s
+    const slow = anim === 'cycle' || anim === 'pacemaker', P = slow ? 2.55 : 1.1, ph = (time % P) / P;
+    let atria, vent;
+    if (slow) { const a = 0.15 / 0.85, v = 0.45 / 0.85; atria = Math.sin(Math.PI * Math.min(1, ph / a)) * (ph < a ? 1 : 0); vent = ph >= a && ph < v ? Math.sin(Math.PI * (ph - a) / (v - a)) : 0;
+      phaseInfo = ph < a ? { phase: 'Atrial systole: atria contract, blood drops into the ventricles', sound: '' } : ph < v ? { phase: 'Ventricular systole: ventricles pump blood out', sound: ph < a + 0.09 ? 'LUBB' : '' } : { phase: 'Diastole: all chambers relax and fill', sound: ph < v + 0.09 ? 'DUP' : '' };
+      if (anim === 'pacemaker') { const k = ph / a; spark.visible = ph < a * 1.6; spark2.visible = ph > a * 0.9 && ph < v;
+        if (spark.visible) spark.position.copy(cond[0].getPointAt(Math.min(1, k / 1.6)));
+        if (spark2.visible) { const w = (ph - a * 0.9) / (v - a * 0.9); spark2.position.copy(w < 0.35 ? cond[1].getPointAt(w / 0.35 * 0.45) : cond[w < 0.68 ? 1 : 2].getPointAt(w < 0.68 ? 0.45 + (w - 0.35) / 0.33 * 0.55 : (w - 0.68) / 0.32)); }
+        condMat.emissiveIntensity = 0.4 + 1.2 * Math.max(atria, vent); }
+    } else { atria = Math.sin(Math.PI * seg(ph, 0, 0.18)) * (1 - seg(ph, 0.18, 0.3)); vent = Math.sin(Math.PI * Math.min(1, Math.max(0, (ph - 0.2) / 0.35))); phaseInfo = null; }
     beatU.uA.value = atria; beatU.uV.value = vent;
     valves.forEach((g, i) => { const open = i < 2 ? 1 - vent : vent; g.children.forEach(f => f.rotation.x = -Math.PI / 2 + open * 1.1); });
-    const speed = anim === 'beat' ? 0 : 0.055;
+    const speed = anim === 'beat' ? 0 : slow ? 0.02 : 0.055;
     off.forEach((o, i) => {
       const u = (o.u + time * speed * (0.85 + 0.3 * vent)) % 1, p = loops[o.l].getPoint(u).add(o.j);
       const lit = !segR || inSeg(u, segR[0], segR[1]);
@@ -580,5 +600,5 @@ export function heartScene(env) {
     });
     cells.instanceMatrix.needsUpdate = true; cells.instanceColor.needsUpdate = true;
   }
-  return { scene, views, anchors, apply, update };
+  return { scene, views, anchors, apply, update, info: () => phaseInfo };
 }
